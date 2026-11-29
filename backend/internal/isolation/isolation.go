@@ -35,6 +35,7 @@ type Manager struct {
 	dataDir string
 	mu      sync.Mutex
 	cgroup  *CgroupManager
+	network *NetworkManager
 }
 
 func New(cfg *config.Config) (*Manager, error) {
@@ -47,6 +48,11 @@ func New(cfg *config.Config) (*Manager, error) {
 		return nil, err
 	}
 	m.cgroup = cgroup
+	network, err := newNetworkManager(cfg.WorkspaceNetwork)
+	if err != nil {
+		return nil, err
+	}
+	m.network = network
 	if !m.enabled {
 		return m, nil
 	}
@@ -128,6 +134,11 @@ func (m *Manager) Provision(ctx context.Context, w *store.Workspace, root string
 	}
 	if err := m.ensureHome(home, uint32(w.UnixUID), uint32(w.UnixGID)); err != nil {
 		return nil, err
+	}
+	if m.network != nil {
+		if err := m.network.Ensure(w.UnixUID); err != nil {
+			return nil, err
+		}
 	}
 	if !w.Prepared {
 		if root == "/" || root == "" {
@@ -281,7 +292,16 @@ func (m *Manager) Remove(ctx context.Context, w *store.Workspace) error {
 		}
 		return m.cgroup.remove(w.ID.Hex())
 	}
+	removeNetwork := func() error {
+		if m.network == nil {
+			return nil
+		}
+		return m.network.Remove(w.UnixUID)
+	}
 	if !m.enabled || w.UnixUID <= 0 || !strings.HasPrefix(w.UnixUser, "goland-") {
+		if err := removeNetwork(); err != nil {
+			return err
+		}
 		return removeCgroup()
 	}
 	homes := filepath.Join(m.dataDir, "homes")
@@ -302,6 +322,9 @@ func (m *Manager) Remove(ctx context.Context, w *store.Workspace) error {
 	}
 	if err := os.RemoveAll(home); err != nil {
 		failures = append(failures, fmt.Sprintf("remove home: %v", err))
+	}
+	if err := removeNetwork(); err != nil {
+		failures = append(failures, err.Error())
 	}
 	if err := removeCgroup(); err != nil {
 		failures = append(failures, err.Error())

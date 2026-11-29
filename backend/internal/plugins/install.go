@@ -3,7 +3,9 @@ package plugins
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -15,6 +17,7 @@ import (
 )
 
 const (
+	SignatureFile   = "package.sig"
 	MaxPackageBytes = 64 << 20
 	MaxPackageFiles = 2000
 	MaxPackageDepth = 20
@@ -22,9 +25,10 @@ const (
 
 // Installer validates and stores plugin packages under Root.
 type Installer struct {
-	Root     string
-	MaxBytes int64
-	MaxFiles int
+	Root      string
+	MaxBytes  int64
+	MaxFiles  int
+	PublicKey ed25519.PublicKey
 }
 
 // Installed describes a successfully installed package.
@@ -376,6 +380,15 @@ func (i *Installer) finish(staging string) (*Installed, error) {
 		}
 		return nil, fmt.Errorf("hash package: %w", err)
 	}
+	if err := verifySignature(dest, hash, i.PublicKey); err != nil {
+		if backup != "" {
+			_ = os.RemoveAll(dest)
+			_ = os.Rename(backup, dest)
+		} else {
+			_ = os.RemoveAll(dest)
+		}
+		return nil, err
+	}
 	return &Installed{Manifest: manifest, Dir: dest, SHA256: hash, BackupDir: backup}, nil
 }
 
@@ -396,6 +409,24 @@ func (i *Installer) RemoveAll(id string) error {
 		return err
 	}
 	return os.RemoveAll(filepath.Join(i.Root, id))
+}
+
+func verifySignature(root, hash string, key ed25519.PublicKey) error {
+	if len(key) == 0 {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(root, SignatureFile))
+	if err != nil {
+		return fmt.Errorf("signed plugin requires %s: %w", SignatureFile, err)
+	}
+	signature, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil {
+		return fmt.Errorf("invalid %s: %w", SignatureFile, err)
+	}
+	if len(signature) != ed25519.SignatureSize || !ed25519.Verify(key, []byte(hash), signature) {
+		return errors.New("plugin signature verification failed")
+	}
+	return nil
 }
 
 func safeSegment(value string) error {

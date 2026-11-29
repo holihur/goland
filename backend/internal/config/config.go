@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -58,6 +59,8 @@ type Config struct {
 	WorkspaceMemoryMB        int64
 	WorkspacePids            int64
 	WorkspaceCPUPercent      int64
+	WorkspaceNetwork         string
+	PluginPublicKey          []byte
 }
 
 func Load() (*Config, error) {
@@ -99,6 +102,7 @@ func Load() (*Config, error) {
 		MaxBrowsersPerWorkspace:  2,
 		PluginIdleTimeout:        30 * time.Minute,
 		CgroupRoot:               env("GOLAND_CGROUP_ROOT", ""),
+		WorkspaceNetwork:         env("GOLAND_WORKSPACE_NETWORK", "host"),
 	}
 	for _, item := range []struct {
 		key    string
@@ -133,6 +137,16 @@ func Load() (*Config, error) {
 	}
 	if c.CgroupRoot == "" && (c.WorkspaceMemoryMB > 0 || c.WorkspacePids > 0 || c.WorkspaceCPUPercent > 0) {
 		c.CgroupRoot = "/sys/fs/cgroup/goland"
+	}
+	if raw := strings.TrimSpace(env("GOLAND_PLUGIN_PUBLIC_KEY", "")); raw != "" {
+		key, err := base64.StdEncoding.DecodeString(raw)
+		if err != nil || len(key) != ed25519.PublicKeySize {
+			return nil, errors.New("GOLAND_PLUGIN_PUBLIC_KEY must be base64-encoded 32-byte Ed25519 public key")
+		}
+		c.PluginPublicKey = key
+	}
+	if c.WorkspaceNetwork != "host" && c.WorkspaceNetwork != "isolated" {
+		return nil, fmt.Errorf("GOLAND_WORKSPACE_NETWORK must be host or isolated")
 	}
 	if v := env("GOLAND_PLUGIN_IDLE_TIMEOUT", ""); v != "" {
 		d, err := time.ParseDuration(v)
@@ -235,6 +249,9 @@ func Load() (*Config, error) {
 	}
 	if c.Isolation == "user" && os.Geteuid() != 0 {
 		return nil, errors.New("GOLAND_ISOLATION=user requires the backend to run as root")
+	}
+	if c.WorkspaceNetwork == "isolated" && c.Isolation != "user" {
+		return nil, errors.New("network isolation requires user isolation")
 	}
 
 	key, err := loadMasterKey(c.DataDir)

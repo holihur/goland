@@ -124,7 +124,7 @@ func TestAdminMetrics(t *testing.T) {
 		t.Fatalf("metrics: %d %s", resp.StatusCode, readBody(resp))
 	}
 	body := readBody(resp)
-	for _, metric := range []string{"goland_up", "goland_plugin_hosts", "goland_workspace_processes", "goland_isolation"} {
+	for _, metric := range []string{"goland_up", "goland_plugin_hosts", "goland_workspace_processes", "goland_isolation", "goland_workspace_network"} {
 		if !strings.Contains(body, metric) {
 			t.Fatalf("metrics missing %q: %s", metric, body)
 		}

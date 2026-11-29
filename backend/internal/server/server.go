@@ -59,6 +59,7 @@ func New(cfg *config.Config, st *store.Store, am *auth.Manager, wm *workspace.Ma
 		pluginWorkers: make(map[string]map[string]func()),
 		oidc:          newOIDCManager(cfg),
 	}
+	s.plugins.PublicKey = cfg.PluginPublicKey
 	if cfg.PluginIdleTimeout > 0 {
 		s.pluginHosts.IdleTimeout = cfg.PluginIdleTimeout
 	}
@@ -194,6 +195,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		"status": "ok", "mongo": "ok", "time": time.Now().UTC(),
 		"isolation":          s.cfg.Isolation,
 		"cgroup":             s.cfg.CgroupRoot != "",
+		"network":            s.cfg.WorkspaceNetwork,
 		"pluginHosts":        s.pluginHosts.Count(),
 		"workspaceProcesses": s.processes.count(),
 	})

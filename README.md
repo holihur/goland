@@ -68,6 +68,7 @@ Implemented:
 - Command center: a dedicated configuration window for searching/running commands, rebinding shortcuts with conflict detection, and showing/reordering menu entries. Plugin contributions participate automatically.
 - Pluginized Go/TypeScript LSP (gopls, typescript-language-server) and Delve DAP, plus built-in fallbacks: diagnostics, completion, hover, go-to-definition, find-references, go-to-implementation, formatting, rename, code actions and Go debugging.
 - Optional cgroup v2 workspace limits: `GOLAND_WORKSPACE_MEMORY_MB`, `GOLAND_WORKSPACE_PIDS` and `GOLAND_WORKSPACE_CPU_PERCENT` attach terminals, LSP/DAP, tasks and plugin hosts to a per-workspace cgroup.
+- Optional strict network policy: `GOLAND_WORKSPACE_NETWORK=isolated` blocks non-loopback egress for workspace UIDs with an iptables owner rule. Host mode remains the default for package downloads and external database plugins.
 - Graceful runtime cleanup: backend shutdown and workspace deletion stop terminals, task runners, plugin hosts, plugin LSP/DAP workers, debug adapters, browser sessions and workspace Unix identities; child processes receive a parent-death signal. Long-lived processes are bounded per workspace by default (8 terminals, 4 language servers, 4 tasks, 4 debug sessions, 2 browser sessions, 16 plugin hosts); the limits are configurable through `GOLAND_MAX_*` environment variables.
 - File associations: code files open in CodeMirror; image, PDF and binary files route to installed viewer plugins (Image Viewer, PDF Editor with page bookmarks, Hex Editor with byte saving). The Command Center can add per-extension or filename rules and hidden-file glob patterns.
 - URL routing: the active workspace and file path are kept in the URL, so reloading or sharing a link restores the file.
@@ -124,7 +125,9 @@ workspace enables them.
   `HOME`/`TMPDIR`, JSON-RPC 2.0 over stdio, per-call timeouts, output caps and process-group
   cleanup. Idle hosts are evicted after 30 minutes; reinstalling a plugin stops old hosts and
   proxied LSP/DAP workers before the new package becomes active. Package SHA-256 is
-  recorded at installation and checked before a host starts. They are trusted code for
+  recorded at installation and checked before a host starts. Set
+  `GOLAND_PLUGIN_PUBLIC_KEY` to require an Ed25519 `package.sig`; sign packages
+  with `cd backend && go run ./cmd/plugin-sign -dir ../plugins/demo -key <key-file>`. They are trusted code for
   that workspace (no capability sandbox or network isolation); see
   [the security model](docs/security.md).
 - Hooks: `onOpen`, `onSave` (content transform or block), `preCommit` (block), `postPull`

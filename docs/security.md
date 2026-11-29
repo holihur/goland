@@ -5,7 +5,7 @@
 - Authentication: admin-created accounts, argon2id passwords, HttpOnly SameSite session cookie, server-side sessions, double-submit CSRF header, optional TOTP MFA (with forced enrollment), optional OIDC single sign-on, and scoped personal access tokens.
 - Authorization: every workspace lookup includes `ownerId`; cross-tenant resources return 404 to avoid existence leaks.
 - Filesystem: API paths are relative, canonicalized, checked against the workspace root, and checked after resolving the deepest existing ancestor. `.git` is denied, symlink escape is rejected.
-- Processes: terminal, LSP, tasks and debuggers run as a per-workspace Unix UID. Workspace roots are mode 0700. Child process groups receive a parent-death signal, and workspace deletion removes the provisioned Unix user, group and home directory. Optional cgroup v2 limits (`GOLAND_CGROUP_ROOT` plus `GOLAND_WORKSPACE_*`) bound memory, PIDs and CPU; they are not a network or syscall sandbox.
+- Processes: terminal, LSP, tasks and debuggers run as a per-workspace Unix UID. Workspace roots are mode 0700. Child process groups receive a parent-death signal, and workspace deletion removes the provisioned Unix user, group and home directory. Optional cgroup v2 limits (`GOLAND_CGROUP_ROOT` plus `GOLAND_WORKSPACE_*`) bound memory, PIDs and CPU. `GOLAND_WORKSPACE_NETWORK=isolated` adds a per-UID iptables egress rule that permits loopback only; it is not a syscall sandbox and is disabled by default because package installs and external DB plugins need egress.
 - Secrets: Git tokens and pending TOTP secrets are AES-256-GCM encrypted with a key stored outside Mongo. Recovery codes and personal access tokens are stored as SHA-256 hashes. Plaintext credentials are returned only once at creation.
 - WebSockets: authenticated by session cookie; Origin is validated against the request host or `GOLAND_ALLOWED_ORIGINS`.
 - OIDC: authorization-code flow with state, nonce and PKCE; ID tokens are verified against the provider JWKS, issuer and audience. Verified email is required by default and auto-provisioning is disabled by default.
@@ -17,7 +17,9 @@
 - Installation requires an administrator. Packages are validated (manifest, executable
   containment, zip traversal/symlink rejection, size/file limits) before being stored under
   the server data directory. A deterministic SHA-256 over paths, modes and file bytes is
-  stored with the plugin record and verified again before a host starts.
+  stored with the plugin record and verified again before a host starts. When
+  `GOLAND_PLUGIN_PUBLIC_KEY` is configured, installation also requires a valid
+  Ed25519 signature over that hash (`package.sig`).
 - Enabling a plugin is scoped to the workspace owner. Cross-tenant plugin and workspace
   requests return 404, and plugin websocket routes require an authenticated session and a
   valid Origin.

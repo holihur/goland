@@ -14,6 +14,7 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = fmt.Fprintf(w, "goland_up 1\n")
 	_, _ = fmt.Fprintf(w, "goland_isolation{mode=%q} 1\n", s.cfg.Isolation)
+	_, _ = fmt.Fprintf(w, "goland_workspace_network{mode=%q} 1\n", s.cfg.WorkspaceNetwork)
 	_, _ = fmt.Fprintf(w, "goland_plugin_hosts %d\n", s.pluginHosts.Count())
 	_, _ = fmt.Fprintf(w, "goland_workspace_processes %d\n", s.processes.count())
 	_, _ = fmt.Fprintf(w, "goland_terminals %d\n", s.runtime.total("terminal:"))

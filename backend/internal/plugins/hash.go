@@ -41,6 +41,9 @@ func HashDir(root string) (string, error) {
 		if entry.Type()&os.ModeSymlink != 0 || !info.Mode().IsRegular() && !entry.IsDir() {
 			return fmt.Errorf("package contains unsupported entry %q", rel)
 		}
+		if rel == SignatureFile && entry.Type().IsRegular() {
+			return nil
+		}
 		_, _ = io.WriteString(hash, rel)
 		_, _ = hash.Write([]byte{0})
 		_, _ = io.WriteString(hash, info.Mode().Perm().String())

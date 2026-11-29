@@ -43,6 +43,9 @@ Runtime limits can be tuned with `GOLAND_MAX_TERMINALS`, `GOLAND_MAX_LSP`,
 `GOLAND_PLUGIN_IDLE_TIMEOUT`. A value of zero disables a per-workspace limit.
 On a cgroup v2 host, `GOLAND_CGROUP_ROOT` plus `GOLAND_WORKSPACE_MEMORY_MB`,
 `GOLAND_WORKSPACE_PIDS` and `GOLAND_WORKSPACE_CPU_PERCENT` add OS-level limits.
+Set `GOLAND_WORKSPACE_NETWORK=isolated` (requires user isolation) to block
+non-loopback egress with an iptables owner rule; package installs and external DB
+plugins will fail in this mode.
 
 Admin-only Prometheus metrics are available at `GET /api/admin/metrics` (session or
 admin PAT): plugin hosts, workspace processes, terminals, language servers, tasks,
@@ -70,6 +73,15 @@ A workspace owner enables and configures the plugin under **Workspace settings â
 Disabling stops the host process; the package remains installed. Idle plugin hosts are
 evicted automatically after 30 minutes. Reinstalling a plugin stops its old host and
 LSP/DAP workers before the new package is activated.
+
+Sign a package (optional; requires `GOLAND_PLUGIN_PUBLIC_KEY` on the server):
+
+```bash
+cd backend && go run ./cmd/plugin-sign -dir ../plugins/demo -key /path/to/ed25519.key
+```
+
+The key file contains a base64 Ed25519 seed (32 bytes) or private key (64 bytes).
+`plugin-sign` writes `package.sig` into the package directory.
 
 Build the example plugin and package it for upload:
 

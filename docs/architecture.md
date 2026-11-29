@@ -34,7 +34,11 @@ globally at 128 and evicted after `GOLAND_PLUGIN_IDLE_TIMEOUT` (default 30m).
 Limit violations return HTTP 429 for WebSocket/REST startup requests and are logged
 through the normal API audit/access log. On Linux hosts with a writable cgroup v2
 hierarchy, set `GOLAND_CGROUP_ROOT` and the `GOLAND_WORKSPACE_*` variables to apply
-memory, PID and CPU limits to every workspace process group.
+memory, PID and CPU limits to every workspace process group. Set
+`GOLAND_WORKSPACE_NETWORK=isolated` to install an iptables owner rule per workspace
+UID; loopback remains available for LSP/DAP/debug sockets, while non-loopback egress
+is rejected. This mode requires `GOLAND_ISOLATION=user` and is intentionally not
+the default because it blocks package downloads and external database plugins.
 
 ## Window management
 
@@ -87,6 +91,8 @@ and more than 64 MiB. Packages are staged and renamed into `plugins/<id>/<versio
 records (`plugins` and `workspacePlugins` collections, unique per workspace+plugin).
 Each package has a deterministic SHA-256 over its paths, permission bits and bytes; the
 host start path re-hashes the package and refuses a directory that changed after install.
+An optional Ed25519 signature (`package.sig`, excluded from the hash) is verified at
+installation when `GOLAND_PLUGIN_PUBLIC_KEY` is set.
 
 ### Host process and protocol
 

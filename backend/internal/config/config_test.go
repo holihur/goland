@@ -22,6 +22,7 @@ func baseEnv(t *testing.T) (string, string) {
 		"GOLAND_MAX_TERMINALS", "GOLAND_MAX_LSP", "GOLAND_MAX_TASKS", "GOLAND_MAX_DEBUG",
 		"GOLAND_MAX_BROWSERS", "GOLAND_PLUGIN_IDLE_TIMEOUT",
 		"GOLAND_CGROUP_ROOT", "GOLAND_WORKSPACE_MEMORY_MB", "GOLAND_WORKSPACE_PIDS", "GOLAND_WORKSPACE_CPU_PERCENT",
+		"GOLAND_WORKSPACE_NETWORK", "GOLAND_PLUGIN_PUBLIC_KEY",
 	}
 	for _, key := range keys {
 		t.Setenv(key, "x")
@@ -54,6 +55,9 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.MaxTerminalsPerWorkspace != 8 || cfg.MaxLSPPerWorkspace != 4 || cfg.MaxTasksPerWorkspace != 4 ||
 		cfg.MaxDebugPerWorkspace != 4 || cfg.MaxBrowsersPerWorkspace != 2 || cfg.PluginIdleTimeout != 30*time.Minute {
 		t.Fatalf("runtime limits: %#v", cfg)
+	}
+	if cfg.WorkspaceNetwork != "host" {
+		t.Fatalf("network mode: %q", cfg.WorkspaceNetwork)
 	}
 	if len(cfg.MasterKey) != 32 {
 		t.Fatalf("master key length: %d", len(cfg.MasterKey))
@@ -101,6 +105,7 @@ func TestLoadOverridesAndPaths(t *testing.T) {
 	t.Setenv("GOLAND_WORKSPACE_MEMORY_MB", "512")
 	t.Setenv("GOLAND_WORKSPACE_PIDS", "128")
 	t.Setenv("GOLAND_WORKSPACE_CPU_PERCENT", "50")
+	t.Setenv("GOLAND_PLUGIN_PUBLIC_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 
 	cfg, err := Load()
 	if err != nil {
@@ -116,6 +121,9 @@ func TestLoadOverridesAndPaths(t *testing.T) {
 	if cfg.CgroupRoot != "/tmp/goland-cgroup-test" || cfg.WorkspaceMemoryMB != 512 ||
 		cfg.WorkspacePids != 128 || cfg.WorkspaceCPUPercent != 50 {
 		t.Fatalf("cgroup overrides: %#v", cfg)
+	}
+	if len(cfg.PluginPublicKey) != 32 {
+		t.Fatalf("plugin public key length: %d", len(cfg.PluginPublicKey))
 	}
 	if cfg.AdminEmail != "admin@example.com" || !cfg.SecureCookies {
 		t.Fatalf("admin/security: %#v", cfg)
@@ -151,6 +159,9 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		{"negative max lsp", "GOLAND_MAX_LSP", "-1"},
 		{"bad plugin idle", "GOLAND_PLUGIN_IDLE_TIMEOUT", "0s"},
 		{"bad memory limit", "GOLAND_WORKSPACE_MEMORY_MB", "lots"},
+		{"bad network mode", "GOLAND_WORKSPACE_NETWORK", "bridge"},
+		{"bad plugin key", "GOLAND_PLUGIN_PUBLIC_KEY", "not-base64"},
+		{"network without isolation", "GOLAND_WORKSPACE_NETWORK", "isolated"},
 		{"bad master key", "GOLAND_MASTER_KEY", "dGlueQ=="},
 		{"empty roots", "GOLAND_WORKSPACE_ROOTS", ""},
 	} {
