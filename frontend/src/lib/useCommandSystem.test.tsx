@@ -8,6 +8,7 @@ function actions(run: () => void): PaletteAction[] {
     { id: "save", label: "Save", category: "Editor", defaultKey: "Mod+S", run },
     { id: "show-explorer", label: "Explorer", category: "View", defaultKey: "Mod+Shift+E", run },
     { id: "show-search", label: "Search", category: "View", run },
+    { id: "plain-key", label: "Plain key", category: "Test", defaultKey: "X", run },
   ];
 }
 
@@ -44,6 +45,24 @@ describe("useCommandSystem", () => {
     rerender({ disabled: true });
     act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true })));
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows modifier shortcuts from editable targets but not plain keys", () => {
+    const run = vi.fn();
+    renderHook(() =>
+      useCommandSystem({ userId: "u1", actions: actions(run), pluginKeybindings: [], pluginMenus: [] }),
+    );
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }));
+    });
+    expect(run).not.toHaveBeenCalled();
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }));
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+    input.remove();
   });
 
   it("curates menus and persists preferences", () => {

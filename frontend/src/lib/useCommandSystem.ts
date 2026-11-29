@@ -5,6 +5,7 @@ import {
   formatKeybinding,
   isEditableTarget,
   isModifierOnly,
+  parseKeybinding,
   type CommandDescriptor,
   type PluginKeybindingContribution,
 } from "./commands";
@@ -99,7 +100,12 @@ export function useCommandSystem({
       if (!commandId) return;
       const binding = bindingsRef.current[commandId] ?? "";
       const target = (event.composedPath?.()[0] ?? event.target) as EventTarget | null;
-      if (isEditableTarget(target) && !isModifierOnly(binding) && !binding.split("+").pop()?.startsWith("F")) return;
+      const parsed = parseKeybinding(binding);
+      const functionKey = !!parsed && /^F\d{1,2}$/.test(parsed.key);
+      // Modifier and function-key commands stay global even when focus is in an
+      // editor, terminal or plugin input. Plain keys remain scoped to inputs so
+      // typing cannot trigger commands.
+      if (isEditableTarget(target) && !functionKey && !isModifierOnly(binding) && !parsed?.mod && !parsed?.alt) return;
       event.preventDefault();
       runCommand(commandId);
     };

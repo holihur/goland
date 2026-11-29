@@ -9,10 +9,8 @@ import { BottomPanel } from "./BottomPanel";
 import { EditorGroups, type EditorTab as Tab } from "./EditorGroups";
 import { IdeHeader } from "./IdeHeader";
 import { ResizeDivider } from "./ResizeDivider";
-import { useIdeLayout } from "@/lib/useIdeLayout";
 import { clearDraft } from "@/lib/drafts";
-import { applyTextEdits } from "@/lib/workspaceEdit";
-import { readEditorSettings } from "@/lib/editorSettings";
+import { useIdeLayout } from "@/lib/useIdeLayout";
 import { useDrafts } from "@/lib/useDrafts";
 import { useLSPActions } from "@/lib/useLSPActions";
 import { useTaskRunner } from "@/lib/useTaskRunner";
@@ -22,6 +20,7 @@ import { useFileAssociations } from "@/lib/useFileAssociations";
 import { useRestoreTabs } from "@/lib/useRestoreTabs";
 import { useWorkspaceLSP } from "@/lib/useWorkspaceLSP";
 import { useFileRename } from "@/lib/useFileRename";
+import { useFileSave } from "@/lib/useFileSave";
 import { loadEditorTab } from "@/lib/editorTabs";
 import { useBreakpoints } from "@/lib/useBreakpoints";
 import { usePluginContributions } from "@/lib/usePluginContributions";
@@ -103,7 +102,6 @@ export function IDE({
   const [managersOpen, setManagersOpen] = useState(false);
   const [dockDrag, setDockDrag] = useState(false);
   const [dockPreview, setDockPreview] = useState<"left" | "bottom" | "right" | null>(null);
-  const [saving, setSaving] = useState("");
   const [diagnostics, setDiagnostics] = useState<Record<string, Diagnostic[]>>({});
   const cursorRef = useRef({ line: 1, column: 1 });
   const getCursorLine = useCallback(() => cursorRef.current.line, []);
@@ -158,6 +156,17 @@ export function IDE({
     onWorkspaceChanged();
   }, [onWorkspaceChanged]);
 
+  const { saving, saveTab } = useFileSave({
+    workspaceId: workspace.id,
+    userId: user.id,
+    tabs,
+    setTabs,
+    lspClientForPath,
+    onSaved: () => {
+      setGitKey((value) => value + 1);
+      onWorkspaceChanged();
+    },
+  });
   const { tasks, output, setOutput, runningTask, outputRef, runTask, stopTask } = useTaskRunner({
     workspaceId: workspace.id,
     refreshKey: gitKey,
@@ -249,67 +258,6 @@ export function IDE({
     setTabs((prev) => prev.map((tab) => (tab.path === path ? { ...tab, content, dirty: true } : tab)));
   };
 
-  const saveTab = useCallback(
-    async (path: string) => {
-      const tab = tabs.find((item) => item.path === path);
-      if (!tab || tab.binary || saving) return;
-      setSaving(path);
-      try {
-        let content = tab.content;
-        if (readEditorSettings().formatOnSave) {
-          const formatter = lspClientForPath(path);
-          if (formatter) {
-            try {
-              const edits = await formatter.formatting(path);
-              if (edits.length) {
-                const formatted = applyTextEdits(content, edits);
-                if (formatted !== content) {
-                  content = formatted;
-                  setTabs((prev) => prev.map((item) => (item.path === path ? { ...item, content: formatted } : item)));
-                }
-              }
-            } catch {
-              // Saving still proceeds with the user's content when formatting fails.
-            }
-          }
-        }
-        const result = await api.writeFile(workspace.id, tab.path, content, tab.etag);
-        setTabs((prev) =>
-          prev.map((item) =>
-            item.path === path ? { ...item, content: result.content ?? item.content, etag: result.etag, dirty: false } : item,
-          ),
-        );
-        clearDraft(user.id, workspace.id, path);
-        void lspClientForPath(path)?.saveDocument(path, content).catch(() => undefined);
-        toast.success(`Saved ${tab.name}`);
-        setGitKey((value) => value + 1);
-        onWorkspaceChanged();
-      } catch (err) {
-        if (err instanceof ApiError && err.code === "conflict") {
-          if (window.confirm("This file changed on disk. Reload it and discard your local edits?")) {
-            try {
-              const fresh = await api.readFile(workspace.id, path);
-              clearDraft(user.id, workspace.id, path);
-              setTabs((prev) =>
-                prev.map((item) =>
-                  item.path === path
-                    ? { ...item, content: fresh.content ?? "", etag: fresh.etag, dirty: false, binary: fresh.binary }
-                    : item,
-                ),
-              );
-            } catch {
-              // keep local content
-            }
-          }
-        } else {
-          toast.error(err instanceof ApiError ? err.message : "Save failed");
-        }
-      } finally {
-        setSaving("");
-      }
-    },
-    [tabs, saving, workspace.id, onWorkspaceChanged, user.id],
-  );
 
   const openLocation = useCallback(
     async (location: SourceLocation) => {
