@@ -30,9 +30,9 @@
       }
     ],
     "frontends": [
-      { "id": "mongodb.console", "title": "MongoDB console", "icon": "database", "entry": "web/app.js", "description": "Ping, list databases/collections and evaluate mongosh JavaScript." }
+      { "id": "mongodb.console", "title": "MongoDB console", "icon": "leaf", "entry": "web/app.js", "description": "Ping, list databases/collections and evaluate mongosh JavaScript." }
     ]
   },
-  "icon": "database",
+  "icon": "leaf",
   "uiApiVersion": 1
 }

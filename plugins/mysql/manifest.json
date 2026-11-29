@@ -33,9 +33,9 @@
       }
     ],
     "frontends": [
-      { "id": "mysql.console", "title": "MySQL console", "icon": "database", "entry": "web/app.js", "description": "Run SQL and inspect MySQL databases and tables." }
+      { "id": "mysql.console", "title": "MySQL console", "icon": "table", "entry": "web/app.js", "description": "Run SQL and inspect MySQL databases and tables." }
     ]
   },
-  "icon": "database",
+  "icon": "table",
   "uiApiVersion": 1
 }

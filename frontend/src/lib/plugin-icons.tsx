@@ -9,11 +9,14 @@ import {
   FileJson,
   GitBranch,
   Globe,
+  Layers3,
+  Leaf,
   Network,
   Package,
   Puzzle,
   Server,
   Sparkles,
+  Table2,
   Terminal,
   type LucideIcon,
 } from "lucide-react";
@@ -29,10 +32,13 @@ const ICONS: Record<string, LucideIcon> = {
   "file-json": FileJson,
   git: GitBranch,
   globe: Globe,
+  layers: Layers3,
+  leaf: Leaf,
   network: Network,
   package: Package,
   server: Server,
   sparkles: Sparkles,
+  table: Table2,
   terminal: Terminal,
 };
 

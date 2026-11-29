@@ -35,9 +35,9 @@
       }
     ],
     "frontends": [
-      { "id": "redis.console", "title": "Redis console", "icon": "database", "entry": "web/app.js", "description": "Ping, scan keys, inspect info and run redis-cli commands." }
+      { "id": "redis.console", "title": "Redis console", "icon": "layers", "entry": "web/app.js", "description": "Ping, scan keys, inspect info and run redis-cli commands." }
     ]
   },
-  "icon": "database",
+  "icon": "layers",
   "uiApiVersion": 1
 }
