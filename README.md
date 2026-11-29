@@ -87,7 +87,7 @@ Implemented:
 Verification status:
 
 - Go tests: `go test ./...` passes with the coverage gate enforced by CI; `go vet` and `gofmt` clean.
-- Frontend: ESLint, typecheck and 235 Vitest tests pass.
+- Frontend: ESLint, typecheck and 243 Vitest tests pass.
 - Playwright is configured to run the full suite in the GitHub Actions `E2E` workflow and upload reports, traces, screenshots and logs. Local Playwright runs are optional because the browser debug suite is resource-heavy.
 - Repeat the Compose cold-start check after infrastructure changes.
 
