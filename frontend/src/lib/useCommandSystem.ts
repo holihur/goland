@@ -109,8 +109,9 @@ export function useCommandSystem({
       event.preventDefault();
       runCommand(commandId);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Capture before xterm/CodeMirror child handlers can stop propagation.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [runCommand]);
 
   const toggleMenuItemPreference = useCallback((menuId: string, itemId: string) => {
