@@ -153,6 +153,7 @@ export function WelcomePane({
             <p className="mt-1 text-[11px] leading-5 text-muted-foreground">Browse the explorer and start editing Go or TypeScript.</p>
           </button>
           <button
+            data-terminal-trigger
             onClick={onTerminal}
             className="group rounded-lg border bg-card/50 p-4 text-left transition-colors hover:border-primary/30 hover:bg-card"
           >

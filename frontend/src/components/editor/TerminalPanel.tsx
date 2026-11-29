@@ -174,16 +174,20 @@ function TerminalInstance({
         if (socket?.readyState === WebSocket.OPEN && term) {
           socket.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
         }
-        // Opening the dock leaves focus on the toolbar button. Move it into the
-        // terminal only when the user is not already editing elsewhere; the
-        // terminal may warm asynchronously while the editor is in use.
+        // The terminal may warm asynchronously. Only take focus when the user
+        // opened it from a terminal control, or when nothing else is focused;
+        // never steal focus from the editor, a dialog or a plugin panel.
         const active = document.activeElement;
+        const terminalControl = active === document.body || active === null ||
+          (active instanceof HTMLElement && active.closest(
+            '[data-terminal-trigger], [data-testid="bottom-panel"], .xterm',
+          ) !== null);
         const editing = active instanceof HTMLElement && (
           active.isContentEditable ||
           active.closest(".cm-editor") !== null ||
           ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName)
         );
-        if (!editing) term?.focus();
+        if (!editing && terminalControl) term?.focus();
       } catch {
         // ignore
       }

@@ -138,6 +138,7 @@ export function IdeHeader({
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem
+              data-terminal-trigger
               onSelect={() => {
                 onOpenTerminal();
               }}
