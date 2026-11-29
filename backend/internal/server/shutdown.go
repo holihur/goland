@@ -19,6 +19,10 @@ func (s *Server) Shutdown(ctx context.Context) {
 }
 
 func (s *Server) debugCapacity(workspaceID string) bool {
+	limit := s.cfg.MaxDebugPerWorkspace
+	if limit <= 0 {
+		return true
+	}
 	s.debugMu.Lock()
 	defer s.debugMu.Unlock()
 	count := 0
@@ -27,10 +31,14 @@ func (s *Server) debugCapacity(workspaceID string) bool {
 			count++
 		}
 	}
-	return count < MaxDebugPerWorkspace
+	return count < limit
 }
 
 func (s *Server) browserCapacity(workspaceID string) bool {
+	limit := s.cfg.MaxBrowsersPerWorkspace
+	if limit <= 0 {
+		return true
+	}
 	s.debugMu.Lock()
 	defer s.debugMu.Unlock()
 	count := 0
@@ -39,7 +47,7 @@ func (s *Server) browserCapacity(workspaceID string) bool {
 			count++
 		}
 	}
-	return count < MaxBrowsersPerWorkspace
+	return count < limit
 }
 
 func (s *Server) stopAllPluginWorkers() {

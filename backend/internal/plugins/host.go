@@ -143,6 +143,11 @@ func StartHost(ctx context.Context, spec HostSpec) (*Host, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start plugin: %w", err)
 	}
+	if tracker, ok := spec.Identity.(interface{ Track(int) error }); ok {
+		if err := tracker.Track(cmd.Process.Pid); err != nil {
+			spec.Logger.Warn("could not attach plugin to workspace cgroup", "workspace", spec.WorkspaceID, "plugin", spec.PluginID, "err", err)
+		}
+	}
 	h := &Host{
 		spec: spec, cmd: cmd, stdin: stdin,
 		pending:    make(map[int64]*pendingCall),

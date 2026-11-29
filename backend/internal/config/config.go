@@ -47,6 +47,17 @@ type Config struct {
 	Node     string
 	JsDebug  string
 	Chrome   string
+
+	MaxTerminalsPerWorkspace int
+	MaxLSPPerWorkspace       int
+	MaxTasksPerWorkspace     int
+	MaxDebugPerWorkspace     int
+	MaxBrowsersPerWorkspace  int
+	PluginIdleTimeout        time.Duration
+	CgroupRoot               string
+	WorkspaceMemoryMB        int64
+	WorkspacePids            int64
+	WorkspaceCPUPercent      int64
 }
 
 func Load() (*Config, error) {
@@ -81,6 +92,54 @@ func Load() (*Config, error) {
 		Node:                     env("GOLAND_NODE", "node"),
 		JsDebug:                  env("GOLAND_JS_DEBUG", ""),
 		Chrome:                   env("GOLAND_CHROME", "chromium"),
+		MaxTerminalsPerWorkspace: 8,
+		MaxLSPPerWorkspace:       4,
+		MaxTasksPerWorkspace:     4,
+		MaxDebugPerWorkspace:     4,
+		MaxBrowsersPerWorkspace:  2,
+		PluginIdleTimeout:        30 * time.Minute,
+		CgroupRoot:               env("GOLAND_CGROUP_ROOT", ""),
+	}
+	for _, item := range []struct {
+		key    string
+		target *int
+	}{
+		{"GOLAND_MAX_TERMINALS", &c.MaxTerminalsPerWorkspace},
+		{"GOLAND_MAX_LSP", &c.MaxLSPPerWorkspace},
+		{"GOLAND_MAX_TASKS", &c.MaxTasksPerWorkspace},
+		{"GOLAND_MAX_DEBUG", &c.MaxDebugPerWorkspace},
+		{"GOLAND_MAX_BROWSERS", &c.MaxBrowsersPerWorkspace},
+	} {
+		if raw := env(item.key, ""); raw != "" {
+			value, err := strconv.Atoi(raw)
+			if err != nil || value < 0 {
+				return nil, fmt.Errorf("invalid %s: %q", item.key, raw)
+			}
+			*item.target = value
+		}
+	}
+	var err error
+	if c.WorkspaceMemoryMB, err = envInt64("GOLAND_WORKSPACE_MEMORY_MB", 0); err != nil {
+		return nil, err
+	}
+	if c.WorkspacePids, err = envInt64("GOLAND_WORKSPACE_PIDS", 0); err != nil {
+		return nil, err
+	}
+	if c.WorkspaceCPUPercent, err = envInt64("GOLAND_WORKSPACE_CPU_PERCENT", 0); err != nil {
+		return nil, err
+	}
+	if c.WorkspaceMemoryMB < 0 || c.WorkspacePids < 0 || c.WorkspaceCPUPercent < 0 {
+		return nil, errors.New("workspace cgroup limits must not be negative")
+	}
+	if c.CgroupRoot == "" && (c.WorkspaceMemoryMB > 0 || c.WorkspacePids > 0 || c.WorkspaceCPUPercent > 0) {
+		c.CgroupRoot = "/sys/fs/cgroup/goland"
+	}
+	if v := env("GOLAND_PLUGIN_IDLE_TIMEOUT", ""); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return nil, fmt.Errorf("invalid GOLAND_PLUGIN_IDLE_TIMEOUT: %q", v)
+		}
+		c.PluginIdleTimeout = d
 	}
 	if v := env("GOLAND_SESSION_TTL", ""); v != "" {
 		d, err := time.ParseDuration(v)
@@ -229,6 +288,18 @@ func splitCSV(value string) []string {
 		}
 	}
 	return out
+}
+
+func envInt64(key string, fallback int64) (int64, error) {
+	value := env(key, "")
+	if value == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s: %q", key, value)
+	}
+	return parsed, nil
 }
 
 func env(key, fallback string) string {

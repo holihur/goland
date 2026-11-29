@@ -109,6 +109,9 @@ func (s *Server) startBrowser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "chrome_failed", "could not start Chromium: "+err.Error())
 		return
 	}
+	if err := identity.Track(cmd.Process.Pid); err != nil {
+		s.log.Warn("could not attach browser to workspace cgroup", "workspace", ws.ID.Hex(), "err", err)
+	}
 	exitCh := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()

@@ -26,11 +26,15 @@ Browser sessions are started by the backend (`--remote-debugging-port=0`), then 
 ## Runtime limits
 
 The API bounds long-lived workspace processes so one tab or user cannot exhaust the
-host: 8 terminals, 4 language-server sockets, 4 concurrent tasks, 4 debug sessions,
-2 browser sessions and 16 plugin hosts per workspace. Plugin hosts are additionally
-capped globally at 128 and evicted after 30 minutes of inactivity. Limit violations
-return HTTP 429 for WebSocket/REST startup requests and are logged through the normal
-API audit/access log.
+host. Defaults are 8 terminals, 4 language-server sockets, 4 concurrent tasks, 4 debug
+sessions, 2 browser sessions and 16 plugin hosts per workspace. Tune them with
+`GOLAND_MAX_TERMINALS`, `GOLAND_MAX_LSP`, `GOLAND_MAX_TASKS`, `GOLAND_MAX_DEBUG`,
+`GOLAND_MAX_BROWSERS`; zero disables a limit. Plugin hosts are additionally capped
+globally at 128 and evicted after `GOLAND_PLUGIN_IDLE_TIMEOUT` (default 30m).
+Limit violations return HTTP 429 for WebSocket/REST startup requests and are logged
+through the normal API audit/access log. On Linux hosts with a writable cgroup v2
+hierarchy, set `GOLAND_CGROUP_ROOT` and the `GOLAND_WORKSPACE_*` variables to apply
+memory, PID and CPU limits to every workspace process group.
 
 ## Window management
 
@@ -81,6 +85,8 @@ paths, `..`, backslashes, symlinks, duplicate entries, excessive depth, more tha
 and more than 64 MiB. Packages are staged and renamed into `plugins/<id>/<version>/`.
 `internal/store/plugins.go` persists installed packages and per-workspace enable/config
 records (`plugins` and `workspacePlugins` collections, unique per workspace+plugin).
+Each package has a deterministic SHA-256 over its paths, permission bits and bytes; the
+host start path re-hashes the package and refuses a directory that changed after install.
 
 ### Host process and protocol
 

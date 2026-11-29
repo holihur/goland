@@ -19,6 +19,9 @@ func baseEnv(t *testing.T) (string, string) {
 		"GOLAND_SECURE_COOKIES", "GOLAND_WEB_DIST", "GOLAND_ALLOWED_ORIGINS",
 		"GOLAND_DEV_PERMISSIONS", "GOLAND_GOPLS", "GOLAND_TSSERVER", "GOLAND_DLV",
 		"GOLAND_NODE", "GOLAND_JS_DEBUG", "GOLAND_CHROME", "GOLAND_MASTER_KEY",
+		"GOLAND_MAX_TERMINALS", "GOLAND_MAX_LSP", "GOLAND_MAX_TASKS", "GOLAND_MAX_DEBUG",
+		"GOLAND_MAX_BROWSERS", "GOLAND_PLUGIN_IDLE_TIMEOUT",
+		"GOLAND_CGROUP_ROOT", "GOLAND_WORKSPACE_MEMORY_MB", "GOLAND_WORKSPACE_PIDS", "GOLAND_WORKSPACE_CPU_PERCENT",
 	}
 	for _, key := range keys {
 		t.Setenv(key, "x")
@@ -47,6 +50,10 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.SessionTTL != 168*time.Hour {
 		t.Fatalf("session ttl: %v", cfg.SessionTTL)
+	}
+	if cfg.MaxTerminalsPerWorkspace != 8 || cfg.MaxLSPPerWorkspace != 4 || cfg.MaxTasksPerWorkspace != 4 ||
+		cfg.MaxDebugPerWorkspace != 4 || cfg.MaxBrowsersPerWorkspace != 2 || cfg.PluginIdleTimeout != 30*time.Minute {
+		t.Fatalf("runtime limits: %#v", cfg)
 	}
 	if len(cfg.MasterKey) != 32 {
 		t.Fatalf("master key length: %d", len(cfg.MasterKey))
@@ -84,6 +91,16 @@ func TestLoadOverridesAndPaths(t *testing.T) {
 	t.Setenv("GOLAND_CHROME", "/opt/chrome")
 	t.Setenv("GOLAND_MASTER_KEY", key)
 	t.Setenv("GOLAND_WORKSPACE_ROOTS", root+string(os.PathListSeparator)+filepath.Join(root, "second"))
+	t.Setenv("GOLAND_MAX_TERMINALS", "12")
+	t.Setenv("GOLAND_MAX_LSP", "3")
+	t.Setenv("GOLAND_MAX_TASKS", "2")
+	t.Setenv("GOLAND_MAX_DEBUG", "1")
+	t.Setenv("GOLAND_MAX_BROWSERS", "5")
+	t.Setenv("GOLAND_PLUGIN_IDLE_TIMEOUT", "5m")
+	t.Setenv("GOLAND_CGROUP_ROOT", "/tmp/goland-cgroup-test")
+	t.Setenv("GOLAND_WORKSPACE_MEMORY_MB", "512")
+	t.Setenv("GOLAND_WORKSPACE_PIDS", "128")
+	t.Setenv("GOLAND_WORKSPACE_CPU_PERCENT", "50")
 
 	cfg, err := Load()
 	if err != nil {
@@ -91,6 +108,14 @@ func TestLoadOverridesAndPaths(t *testing.T) {
 	}
 	if cfg.Addr != "0.0.0.0:9999" || cfg.MongoDB != "custom" || cfg.SessionTTL != 2*time.Hour {
 		t.Fatalf("unexpected config: %#v", cfg)
+	}
+	if cfg.MaxTerminalsPerWorkspace != 12 || cfg.MaxLSPPerWorkspace != 3 || cfg.MaxTasksPerWorkspace != 2 ||
+		cfg.MaxDebugPerWorkspace != 1 || cfg.MaxBrowsersPerWorkspace != 5 || cfg.PluginIdleTimeout != 5*time.Minute {
+		t.Fatalf("runtime limit overrides: %#v", cfg)
+	}
+	if cfg.CgroupRoot != "/tmp/goland-cgroup-test" || cfg.WorkspaceMemoryMB != 512 ||
+		cfg.WorkspacePids != 128 || cfg.WorkspaceCPUPercent != 50 {
+		t.Fatalf("cgroup overrides: %#v", cfg)
 	}
 	if cfg.AdminEmail != "admin@example.com" || !cfg.SecureCookies {
 		t.Fatalf("admin/security: %#v", cfg)
@@ -122,6 +147,10 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		{"bad ttl", "GOLAND_SESSION_TTL", "nope"},
 		{"zero ttl", "GOLAND_SESSION_TTL", "0s"},
 		{"bad isolation", "GOLAND_ISOLATION", "container"},
+		{"bad max terminals", "GOLAND_MAX_TERMINALS", "many"},
+		{"negative max lsp", "GOLAND_MAX_LSP", "-1"},
+		{"bad plugin idle", "GOLAND_PLUGIN_IDLE_TIMEOUT", "0s"},
+		{"bad memory limit", "GOLAND_WORKSPACE_MEMORY_MB", "lots"},
 		{"bad master key", "GOLAND_MASTER_KEY", "dGlueQ=="},
 		{"empty roots", "GOLAND_WORKSPACE_ROOTS", ""},
 	} {

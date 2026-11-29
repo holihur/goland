@@ -297,6 +297,11 @@ func (s *Server) startDebugAdapter(ctx context.Context, kind, root string, ident
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start debug adapter: %w", err)
 	}
+	if tracker, ok := identity.(interface{ Track(int) error }); ok {
+		if err := tracker.Track(cmd.Process.Pid); err != nil {
+			s.log.Warn("could not attach debug adapter to workspace cgroup", "err", err)
+		}
+	}
 	addrCh := make(chan string, 1)
 	scan := func(reader io.Reader, source string) {
 		scanner := bufio.NewScanner(reader)

@@ -67,7 +67,8 @@ Implemented:
 - Plugin system: admin-installed packages, a dedicated plugins panel for per-workspace enable/config, JSON-RPC plugin hosts, declarative panels/status/settings, file/Git hooks, editor actions, plugin menus and keybindings, plugin-provided run targets, file viewers, source control providers, LSP/DAP servers, and native ES-module frontends rendered as Web Components with Shadow DOM. The optional Agent plugin embeds the vendored `agent/` runtime.
 - Command center: a dedicated configuration window for searching/running commands, rebinding shortcuts with conflict detection, and showing/reordering menu entries. Plugin contributions participate automatically.
 - Pluginized Go/TypeScript LSP (gopls, typescript-language-server) and Delve DAP, plus built-in fallbacks: diagnostics, completion, hover, go-to-definition, find-references, go-to-implementation, formatting, rename, code actions and Go debugging.
-- Graceful runtime cleanup: backend shutdown and workspace deletion stop terminals, task runners, plugin hosts, plugin LSP/DAP workers, debug adapters, browser sessions and workspace Unix identities; child processes receive a parent-death signal. Long-lived processes are bounded per workspace (8 terminals, 4 language servers, 4 tasks, 4 debug sessions, 2 browser sessions, 16 plugin hosts).
+- Optional cgroup v2 workspace limits: `GOLAND_WORKSPACE_MEMORY_MB`, `GOLAND_WORKSPACE_PIDS` and `GOLAND_WORKSPACE_CPU_PERCENT` attach terminals, LSP/DAP, tasks and plugin hosts to a per-workspace cgroup.
+- Graceful runtime cleanup: backend shutdown and workspace deletion stop terminals, task runners, plugin hosts, plugin LSP/DAP workers, debug adapters, browser sessions and workspace Unix identities; child processes receive a parent-death signal. Long-lived processes are bounded per workspace by default (8 terminals, 4 language servers, 4 tasks, 4 debug sessions, 2 browser sessions, 16 plugin hosts); the limits are configurable through `GOLAND_MAX_*` environment variables.
 - File associations: code files open in CodeMirror; image, PDF and binary files route to installed viewer plugins (Image Viewer, PDF Editor with page bookmarks, Hex Editor with byte saving). The Command Center can add per-extension or filename rules and hidden-file glob patterns.
 - URL routing: the active workspace and file path are kept in the URL, so reloading or sharing a link restores the file.
 - xterm.js PTY terminal, Go/pnpm tasks with streamed output, and a Go/Vitest test explorer with per-test run results.
@@ -122,7 +123,8 @@ workspace enables them.
 - Plugin processes run as the workspace Unix UID with the workspace as cwd and isolated
   `HOME`/`TMPDIR`, JSON-RPC 2.0 over stdio, per-call timeouts, output caps and process-group
   cleanup. Idle hosts are evicted after 30 minutes; reinstalling a plugin stops old hosts and
-  proxied LSP/DAP workers before the new package becomes active. They are trusted code for
+  proxied LSP/DAP workers before the new package becomes active. Package SHA-256 is
+  recorded at installation and checked before a host starts. They are trusted code for
   that workspace (no capability sandbox or network isolation); see
   [the security model](docs/security.md).
 - Hooks: `onOpen`, `onSave` (content transform or block), `preCommit` (block), `postPull`

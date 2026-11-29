@@ -75,7 +75,7 @@ func (s *Server) taskWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := "task:" + ws.ID.Hex()
-	if !s.runtime.acquire(key, MaxTasksPerWorkspace) {
+	if !s.runtime.acquire(key, s.cfg.MaxTasksPerWorkspace) {
 		writeError(w, http.StatusTooManyRequests, "too_many_tasks", "too many running tasks for this workspace")
 		return
 	}
@@ -125,6 +125,9 @@ func (s *Server) taskWS(w http.ResponseWriter, r *http.Request) {
 		_ = s.store.UpdateTaskRun(context.Background(), record)
 		_ = conn.WriteJSON(map[string]string{"type": "error", "message": err.Error()})
 		return
+	}
+	if err := identity.Track(cmd.Process.Pid); err != nil {
+		s.log.Warn("could not attach task to workspace cgroup", "workspace", ws.ID.Hex(), "err", err)
 	}
 	unregister := s.processes.add(ws.ID.Hex(), func() {
 		cancel()

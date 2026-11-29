@@ -34,8 +34,19 @@ Losing `master.key` makes stored Git tokens unreadable.
 ## Health
 
 `GET /api/health` returns 200 when Mongo is reachable. It also reports the isolation mode
-(`user` or `none`), running plugin hosts and workspace child processes. Compose uses this
+(`user` or `none`), whether cgroup limits are configured, running plugin hosts and workspace
+child processes. Compose uses this
 endpoint for its healthcheck.
+
+Runtime limits can be tuned with `GOLAND_MAX_TERMINALS`, `GOLAND_MAX_LSP`,
+`GOLAND_MAX_TASKS`, `GOLAND_MAX_DEBUG`, `GOLAND_MAX_BROWSERS` and
+`GOLAND_PLUGIN_IDLE_TIMEOUT`. A value of zero disables a per-workspace limit.
+On a cgroup v2 host, `GOLAND_CGROUP_ROOT` plus `GOLAND_WORKSPACE_MEMORY_MB`,
+`GOLAND_WORKSPACE_PIDS` and `GOLAND_WORKSPACE_CPU_PERCENT` add OS-level limits.
+
+Admin-only Prometheus metrics are available at `GET /api/admin/metrics` (session or
+admin PAT): plugin hosts, workspace processes, terminals, language servers, tasks,
+debug/browser sessions and goroutine count.
 
 ## Logs
 

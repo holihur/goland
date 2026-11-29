@@ -55,7 +55,7 @@ func (s *Server) terminalWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := "terminal:" + ws.ID.Hex()
-	if !s.runtime.acquire(key, MaxTerminalsPerWorkspace) {
+	if !s.runtime.acquire(key, s.cfg.MaxTerminalsPerWorkspace) {
 		writeError(w, http.StatusTooManyRequests, "too_many_terminals", "too many open terminals for this workspace")
 		return
 	}
@@ -82,6 +82,9 @@ func (s *Server) terminalWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		_ = conn.WriteJSON(map[string]string{"type": "error", "message": "could not start terminal: " + err.Error()})
 		return
+	}
+	if err := identity.Track(cmd.Process.Pid); err != nil {
+		s.log.Warn("could not attach terminal to workspace cgroup", "workspace", ws.ID.Hex(), "err", err)
 	}
 	unregister := s.processes.add(ws.ID.Hex(), func() {
 		_ = ptmx.Close()

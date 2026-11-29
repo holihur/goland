@@ -117,6 +117,25 @@ func newExtraFixtureWithConfig(t *testing.T, mutate func(*config.Config)) *extra
 
 func (f *extraFixture) path(suffix string) string { return "/api/workspaces/" + f.wsID + suffix }
 
+func TestAdminMetrics(t *testing.T) {
+	f := newExtraFixture(t)
+	resp := f.admin.do(http.MethodGet, "/api/admin/metrics", nil, false)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("metrics: %d %s", resp.StatusCode, readBody(resp))
+	}
+	body := readBody(resp)
+	for _, metric := range []string{"goland_up", "goland_plugin_hosts", "goland_workspace_processes", "goland_isolation"} {
+		if !strings.Contains(body, metric) {
+			t.Fatalf("metrics missing %q: %s", metric, body)
+		}
+	}
+	if resp := f.member.do(http.MethodGet, "/api/admin/metrics", nil, false); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("member metrics: %d", resp.StatusCode)
+	} else {
+		readBody(resp)
+	}
+}
+
 func TestAPIHealthAuthAndValidation(t *testing.T) {
 	f := newExtraFixture(t)
 	resp := f.member.do(http.MethodGet, "/api/health", nil, false)

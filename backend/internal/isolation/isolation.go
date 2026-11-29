@@ -21,21 +21,32 @@ import (
 )
 
 type Identity struct {
-	User    string
-	UID     uint32
-	GID     uint32
-	Home    string
-	Enabled bool
+	User        string
+	UID         uint32
+	GID         uint32
+	Home        string
+	Enabled     bool
+	WorkspaceID string
+	cgroup      *CgroupManager
 }
 
 type Manager struct {
 	enabled bool
 	dataDir string
 	mu      sync.Mutex
+	cgroup  *CgroupManager
 }
 
 func New(cfg *config.Config) (*Manager, error) {
 	m := &Manager{enabled: cfg.Isolation == "user", dataDir: cfg.DataDir}
+	cgroup, err := newCgroupManager(cgroupConfig{
+		root: cfg.CgroupRoot, memoryMB: cfg.WorkspaceMemoryMB,
+		pids: cfg.WorkspacePids, cpuPercent: cfg.WorkspaceCPUPercent,
+	})
+	if err != nil {
+		return nil, err
+	}
+	m.cgroup = cgroup
 	if !m.enabled {
 		return m, nil
 	}
@@ -84,8 +95,16 @@ func (m *Manager) prepareHost(cfg *config.Config) error {
 }
 
 func (m *Manager) Provision(ctx context.Context, w *store.Workspace, root string) (*Identity, error) {
+	if m.cgroup != nil {
+		if err := m.cgroup.ensure(w.ID.Hex()); err != nil {
+			return nil, err
+		}
+	}
 	if !m.enabled {
-		return &Identity{UID: uint32(os.Geteuid()), GID: uint32(os.Getegid()), Home: os.Getenv("HOME")}, nil
+		return &Identity{
+			UID: uint32(os.Geteuid()), GID: uint32(os.Getegid()), Home: os.Getenv("HOME"),
+			WorkspaceID: w.ID.Hex(), cgroup: m.cgroup,
+		}, nil
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -128,7 +147,7 @@ func (m *Manager) Provision(ctx context.Context, w *store.Workspace, root string
 	}
 	return &Identity{
 		User: w.UnixUser, UID: uint32(w.UnixUID), GID: uint32(w.UnixGID),
-		Home: home, Enabled: true,
+		Home: home, Enabled: true, WorkspaceID: w.ID.Hex(), cgroup: m.cgroup,
 	}, nil
 }
 
@@ -228,6 +247,15 @@ func (id *Identity) Env(root string) []string {
 	return env
 }
 
+// Track moves a started process into the workspace cgroup, if cgroups are
+// configured. The process tree inherits the cgroup and its limits.
+func (id *Identity) Track(pid int) error {
+	if id == nil || id.cgroup == nil {
+		return nil
+	}
+	return id.cgroup.track(id.WorkspaceID, pid)
+}
+
 func (id *Identity) Apply(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
@@ -244,8 +272,17 @@ func (id *Identity) Apply(cmd *exec.Cmd) {
 // workspace. It is best-effort: callers should not fail an already committed
 // workspace deletion because a userdel/groupdel cleanup step failed.
 func (m *Manager) Remove(ctx context.Context, w *store.Workspace) error {
-	if !m.enabled || w == nil || w.UnixUID <= 0 || !strings.HasPrefix(w.UnixUser, "goland-") {
+	if w == nil {
 		return nil
+	}
+	removeCgroup := func() error {
+		if m.cgroup == nil {
+			return nil
+		}
+		return m.cgroup.remove(w.ID.Hex())
+	}
+	if !m.enabled || w.UnixUID <= 0 || !strings.HasPrefix(w.UnixUser, "goland-") {
+		return removeCgroup()
 	}
 	homes := filepath.Join(m.dataDir, "homes")
 	home := filepath.Join(homes, w.ID.Hex())
@@ -265,6 +302,9 @@ func (m *Manager) Remove(ctx context.Context, w *store.Workspace) error {
 	}
 	if err := os.RemoveAll(home); err != nil {
 		failures = append(failures, fmt.Sprintf("remove home: %v", err))
+	}
+	if err := removeCgroup(); err != nil {
+		failures = append(failures, err.Error())
 	}
 	if len(failures) > 0 {
 		return errors.New(strings.Join(failures, "; "))

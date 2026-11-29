@@ -21,6 +21,7 @@ type PluginRecord struct {
 	Description string             `bson:"description,omitempty" json:"description,omitempty"`
 	Manifest    []byte             `bson:"manifest" json:"-"`
 	PackageDir  string             `bson:"packageDir" json:"-"`
+	SHA256      string             `bson:"sha256,omitempty" json:"sha256,omitempty"`
 	InstalledBy primitive.ObjectID `bson:"installedBy" json:"installedBy"`
 	InstalledAt time.Time          `bson:"installedAt" json:"installedAt"`
 	UpdatedAt   time.Time          `bson:"updatedAt" json:"updatedAt"`

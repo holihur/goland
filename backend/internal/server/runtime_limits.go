@@ -1,6 +1,9 @@
 package server
 
-import "sync"
+import (
+	"strings"
+	"sync"
+)
 
 const (
 	MaxTerminalsPerWorkspace = 8
@@ -40,6 +43,18 @@ func (l *runtimeLimiter) release(key string) {
 		return
 	}
 	l.counts[key]--
+}
+
+func (l *runtimeLimiter) total(prefix string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	total := 0
+	for key, count := range l.counts {
+		if strings.HasPrefix(key, prefix) {
+			total += count
+		}
+	}
+	return total
 }
 
 func (l *runtimeLimiter) count(key string) int {

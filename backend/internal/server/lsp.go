@@ -40,7 +40,7 @@ func (s *Server) lspWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := "lsp:" + ws.ID.Hex()
-	if !s.runtime.acquire(key, MaxLSPPerWorkspace) {
+	if !s.runtime.acquire(key, s.cfg.MaxLSPPerWorkspace) {
 		writeError(w, http.StatusTooManyRequests, "too_many_lsp", "too many language servers for this workspace")
 		return
 	}
@@ -86,6 +86,9 @@ func (s *Server) lspWS(w http.ResponseWriter, r *http.Request) {
 	if err := cmd.Start(); err != nil {
 		_ = conn.WriteJSON(lspErrorNotification("could not start language server: " + err.Error()))
 		return
+	}
+	if err := identity.Track(cmd.Process.Pid); err != nil {
+		s.log.Warn("could not attach language server to workspace cgroup", "workspace", ws.ID.Hex(), "err", err)
 	}
 	unregister := s.processes.add(ws.ID.Hex(), func() {
 		cancel()

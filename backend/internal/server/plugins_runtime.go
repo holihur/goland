@@ -40,6 +40,15 @@ func (s *Server) ensurePluginHost(ctx context.Context, ws *store.Workspace, rec 
 	if err := plugins.ValidatePackage(manifest, rec.PackageDir); err != nil {
 		return nil, fmt.Errorf("%w: %v", errPluginPackage, err)
 	}
+	if rec.SHA256 != "" {
+		hash, err := plugins.HashDir(rec.PackageDir)
+		if err != nil {
+			return nil, fmt.Errorf("%w: could not verify package: %v", errPluginPackage, err)
+		}
+		if hash != rec.SHA256 {
+			return nil, fmt.Errorf("%w: package contents changed since installation", errPluginPackage)
+		}
+	}
 	identity, err := s.workspaces.Identity(ctx, ws)
 	if err != nil {
 		return nil, fmt.Errorf("workspace identity: %w", err)

@@ -3,6 +3,8 @@ package server_test
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -153,5 +155,36 @@ func TestPluginHealthInWorkspaceList(t *testing.T) {
 	decode(t, resp, &list)
 	if list.Plugins[0].Health != "stopped" {
 		t.Fatalf("plugin still running: %+v", list)
+	}
+}
+
+func TestPluginPackageIntegrityIsVerifiedOnStart(t *testing.T) {
+	f := newExtraFixture(t)
+	installAndEnablePlugin(t, f)
+	rec, err := f.st.FindPlugin(context.Background(), "test.plugin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.SHA256 == "" {
+		t.Fatal("installed plugin has no SHA256")
+	}
+	disable := map[string]any{"enabled": false, "config": map[string]any{"test.plugin.settings.name": "demo"}}
+	if resp := f.member.do(http.MethodPut, f.path("/plugins/test.plugin"), disable, true); resp.StatusCode != http.StatusOK {
+		t.Fatalf("disable: %d %s", resp.StatusCode, readBody(resp))
+	} else {
+		readBody(resp)
+	}
+	tampered := filepath.Join(rec.PackageDir, "bin", "plugin")
+	if err := os.WriteFile(tampered, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	enable := map[string]any{"enabled": true, "config": map[string]any{"test.plugin.settings.name": "demo"}}
+	resp := f.member.do(http.MethodPut, f.path("/plugins/test.plugin"), enable, true)
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("tampered plugin enable: %d %s", resp.StatusCode, readBody(resp))
+	}
+	body := readBody(resp)
+	if !strings.Contains(body, "changed since installation") {
+		t.Fatalf("unexpected tamper response: %s", body)
 	}
 }

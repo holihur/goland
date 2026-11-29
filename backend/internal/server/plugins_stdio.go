@@ -150,6 +150,9 @@ func (s *Server) proxyPluginWorker(w http.ResponseWriter, r *http.Request, ws *s
 		_ = conn.WriteJSON(pluginWorkerError(kind, "could not start plugin "+kind+" server: "+err.Error()))
 		return
 	}
+	if err := identity.Track(cmd.Process.Pid); err != nil {
+		s.log.Warn("could not attach plugin worker to workspace cgroup", "workspace", ws.ID.Hex(), "err", err)
+	}
 	stop := func() {
 		cancel()
 		if cmd.Process != nil {

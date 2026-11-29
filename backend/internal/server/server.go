@@ -59,6 +59,9 @@ func New(cfg *config.Config, st *store.Store, am *auth.Manager, wm *workspace.Ma
 		pluginWorkers: make(map[string]map[string]func()),
 		oidc:          newOIDCManager(cfg),
 	}
+	if cfg.PluginIdleTimeout > 0 {
+		s.pluginHosts.IdleTimeout = cfg.PluginIdleTimeout
+	}
 	s.pluginHosts.StartSweeper(context.Background())
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -101,6 +104,7 @@ func New(cfg *config.Config, st *store.Store, am *auth.Manager, wm *workspace.Ma
 			admin.Use(requireAdmin)
 			admin.Get("/users", s.listUsers)
 			admin.Post("/users", s.createUser)
+			admin.Get("/metrics", s.metrics)
 			admin.Get("/plugins", s.listPlugins)
 			admin.Post("/plugins", s.installPluginFromPath)
 			admin.Post("/plugins/upload", s.uploadPlugin)
@@ -189,6 +193,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok", "mongo": "ok", "time": time.Now().UTC(),
 		"isolation":          s.cfg.Isolation,
+		"cgroup":             s.cfg.CgroupRoot != "",
 		"pluginHosts":        s.pluginHosts.Count(),
 		"workspaceProcesses": s.processes.count(),
 	})

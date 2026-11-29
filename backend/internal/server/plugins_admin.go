@@ -22,6 +22,7 @@ type pluginView struct {
 	Version     string            `json:"version"`
 	APIVersion  int               `json:"apiVersion"`
 	Description string            `json:"description,omitempty"`
+	SHA256      string            `json:"sha256,omitempty"`
 	InstalledAt time.Time         `json:"installedAt"`
 	Manifest    *plugins.Manifest `json:"manifest"`
 }
@@ -30,7 +31,7 @@ func pluginViewFrom(rec store.PluginRecord) pluginView {
 	view := pluginView{
 		ID: rec.PluginID, Name: rec.Name, Version: rec.Version,
 		APIVersion: rec.APIVersion, Description: rec.Description,
-		InstalledAt: rec.InstalledAt,
+		SHA256: rec.SHA256, InstalledAt: rec.InstalledAt,
 	}
 	var manifest plugins.Manifest
 	if err := json.Unmarshal(rec.Manifest, &manifest); err == nil {
@@ -114,7 +115,7 @@ func (s *Server) finishInstall(w http.ResponseWriter, r *http.Request, installed
 		PluginID: installed.Manifest.ID, Name: installed.Manifest.Name,
 		Version: installed.Manifest.Version, APIVersion: installed.Manifest.APIVersion,
 		Description: installed.Manifest.Description, Manifest: raw,
-		PackageDir: installed.Dir, InstalledBy: user.ID,
+		PackageDir: installed.Dir, SHA256: installed.SHA256, InstalledBy: user.ID,
 	}
 	// A healthy host keeps executing the old package after its directory has
 	// been replaced. Stop hosts and proxied LSP/DAP workers before activating

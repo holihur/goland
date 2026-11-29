@@ -33,6 +33,7 @@ type Installed struct {
 	Dir       string
 	Files     int
 	Bytes     int64
+	SHA256    string
 	BackupDir string
 }
 
@@ -365,7 +366,17 @@ func (i *Installer) finish(staging string) (*Installed, error) {
 		}
 		return nil, fmt.Errorf("set package permissions: %w", err)
 	}
-	return &Installed{Manifest: manifest, Dir: dest, BackupDir: backup}, nil
+	hash, err := HashDir(dest)
+	if err != nil {
+		if backup != "" {
+			_ = os.RemoveAll(dest)
+			_ = os.Rename(backup, dest)
+		} else {
+			_ = os.RemoveAll(dest)
+		}
+		return nil, fmt.Errorf("hash package: %w", err)
+	}
+	return &Installed{Manifest: manifest, Dir: dest, SHA256: hash, BackupDir: backup}, nil
 }
 
 // RemoveVersion deletes one installed version.
