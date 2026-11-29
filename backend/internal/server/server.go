@@ -191,6 +191,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	disk := diskUsage(s.cfg.DataDir)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok", "mongo": "ok", "time": time.Now().UTC(),
 		"isolation":          s.cfg.Isolation,
@@ -198,6 +199,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		"network":            s.cfg.WorkspaceNetwork,
 		"pluginHosts":        s.pluginHosts.Count(),
 		"workspaceProcesses": s.processes.count(),
+		"disk":               disk,
 	})
 }
 

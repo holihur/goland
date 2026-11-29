@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime"
+	"syscall"
 )
 
 // metrics exposes a small Prometheus text endpoint for self-hosted operators.
@@ -23,6 +24,20 @@ func (s *Server) metrics(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprintf(w, "goland_debug_sessions %d\n", debugCount)
 	_, _ = fmt.Fprintf(w, "goland_browser_sessions %d\n", browserCount)
 	_, _ = fmt.Fprintf(w, "goland_goroutines %d\n", runtime.NumGoroutine())
+	disk := diskUsage(s.cfg.DataDir)
+	_, _ = fmt.Fprintf(w, "goland_disk_total_bytes %d\n", disk["total"])
+	_, _ = fmt.Fprintf(w, "goland_disk_free_bytes %d\n", disk["free"])
+}
+
+func diskUsage(path string) map[string]uint64 {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(path, &stat); err != nil {
+		return map[string]uint64{"total": 0, "free": 0}
+	}
+	return map[string]uint64{
+		"total": uint64(stat.Blocks) * uint64(stat.Bsize),
+		"free":  uint64(stat.Bavail) * uint64(stat.Bsize),
+	}
 }
 
 func (s *Server) debugAndBrowserCounts() (int, int) {
