@@ -34,8 +34,8 @@ Losing `master.key` makes stored Git tokens unreadable.
 ## Health
 
 `GET /api/health` returns 200 when Mongo is reachable. It also reports the isolation mode
-(`user` or `none`) and the number of running plugin hosts. Compose uses this endpoint for its
-healthcheck.
+(`user` or `none`), running plugin hosts and workspace child processes. Compose uses this
+endpoint for its healthcheck.
 
 ## Logs
 

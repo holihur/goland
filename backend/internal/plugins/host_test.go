@@ -440,3 +440,22 @@ func TestManagerEvictsIdleHosts(t *testing.T) {
 		t.Fatalf("host count = %d, want 1", manager.Count())
 	}
 }
+
+func TestManagerSweeperEvictsIdleHosts(t *testing.T) {
+	manager := NewHostManager(nil)
+	manager.IdleTimeout = 20 * time.Millisecond
+	manager.StartSweeper(context.Background())
+	defer manager.StopAll()
+	spec := withHelperEnv(t, helperSpec(t, ""), "")
+	host, err := manager.Ensure(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for host.Healthy() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if host.Healthy() {
+		t.Fatal("idle host was not evicted by the sweeper")
+	}
+}

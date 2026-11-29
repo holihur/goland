@@ -59,6 +59,7 @@ func New(cfg *config.Config, st *store.Store, am *auth.Manager, wm *workspace.Ma
 		pluginWorkers: make(map[string]map[string]func()),
 		oidc:          newOIDCManager(cfg),
 	}
+	s.pluginHosts.StartSweeper(context.Background())
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
@@ -187,8 +188,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok", "mongo": "ok", "time": time.Now().UTC(),
-		"isolation":   s.cfg.Isolation,
-		"pluginHosts": s.pluginHosts.Count(),
+		"isolation":          s.cfg.Isolation,
+		"pluginHosts":        s.pluginHosts.Count(),
+		"workspaceProcesses": s.processes.count(),
 	})
 }
 

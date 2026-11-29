@@ -28,6 +28,7 @@ type HostManager struct {
 	failures    map[string]hostFailure
 	log         *slog.Logger
 	IdleTimeout time.Duration
+	sweepCancel context.CancelFunc
 }
 
 // NewHostManager creates an empty manager.
@@ -43,6 +44,38 @@ func NewHostManager(log *slog.Logger) *HostManager {
 
 func hostKey(workspaceID, pluginID string) string {
 	return workspaceID + "\x00" + pluginID
+}
+
+// StartSweeper periodically evicts idle hosts. It is started by the API server
+// so a host does not stay alive forever just because no new Ensure call happens.
+func (m *HostManager) StartSweeper(ctx context.Context) {
+	m.mu.Lock()
+	if m.sweepCancel != nil {
+		m.mu.Unlock()
+		return
+	}
+	sweepCtx, cancel := context.WithCancel(ctx)
+	m.sweepCancel = cancel
+	timeout := m.IdleTimeout
+	m.mu.Unlock()
+	interval := timeout / 2
+	if interval < 10*time.Millisecond {
+		interval = 10 * time.Millisecond
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-sweepCtx.Done():
+				return
+			case now := <-ticker.C:
+				for _, host := range m.sweepIdle(now) {
+					host.Stop()
+				}
+			}
+		}
+	}()
 }
 
 // Ensure returns a running host, starting one if needed. Crashed hosts are
@@ -241,6 +274,10 @@ func (m *HostManager) StopPlugin(pluginID string) {
 // StopAll stops every host, used during shutdown.
 func (m *HostManager) StopAll() {
 	m.mu.Lock()
+	if m.sweepCancel != nil {
+		m.sweepCancel()
+		m.sweepCancel = nil
+	}
 	hosts := make([]*Host, 0, len(m.hosts))
 	for key, host := range m.hosts {
 		hosts = append(hosts, host)
