@@ -175,8 +175,15 @@ function TerminalInstance({
           socket.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
         }
         // Opening the dock leaves focus on the toolbar button. Move it into the
-        // terminal so the next keystroke (including Space) reaches the PTY.
-        term?.focus();
+        // terminal only when the user is not already editing elsewhere; the
+        // terminal may warm asynchronously while the editor is in use.
+        const active = document.activeElement;
+        const editing = active instanceof HTMLElement && (
+          active.isContentEditable ||
+          active.closest(".cm-editor") !== null ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName)
+        );
+        if (!editing) term?.focus();
       } catch {
         // ignore
       }
