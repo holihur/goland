@@ -26,6 +26,7 @@ import (
 )
 
 type Server struct {
+	handler       http.Handler
 	cfg           *config.Config
 	store         *store.Store
 	auth          *auth.Manager
@@ -34,6 +35,8 @@ type Server struct {
 	git           *git.Manager
 	log           *slog.Logger
 	limiter       *loginLimiter
+	runtime       *runtimeLimiter
+	processes     *runtimeProcesses
 	debugMu       sync.Mutex
 	debugSess     map[string]*debugSession
 	browsers      map[string]*browserSession
@@ -45,10 +48,12 @@ type Server struct {
 	oidc          *oidcManager
 }
 
-func New(cfg *config.Config, st *store.Store, am *auth.Manager, wm *workspace.Manager, fm *files.Manager, gm *git.Manager, log *slog.Logger) http.Handler {
+func New(cfg *config.Config, st *store.Store, am *auth.Manager, wm *workspace.Manager, fm *files.Manager, gm *git.Manager, log *slog.Logger) *Server {
 	s := &Server{
 		cfg: cfg, store: st, auth: am, workspaces: wm, files: fm, git: gm, log: log,
-		limiter: newLoginLimiter(), debugSess: make(map[string]*debugSession),
+		limiter: newLoginLimiter(), runtime: newRuntimeLimiter(),
+		processes:   newRuntimeProcesses(),
+		debugSess:   make(map[string]*debugSession),
 		plugins:     plugins.NewInstaller(filepath.Join(cfg.DataDir, "plugins")),
 		pluginHosts: plugins.NewHostManager(log), pluginEvents: newPluginEventHub(),
 		pluginWorkers: make(map[string]map[string]func()),
@@ -161,17 +166,30 @@ func New(cfg *config.Config, st *store.Store, am *auth.Manager, wm *workspace.Ma
 	})
 
 	r.NotFound(s.notFound)
-	return r
+	s.handler = r
+	return s
+}
+
+// ServeHTTP implements http.Handler.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := s.store.Ping(ctx); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "degraded", "mongo": "unavailable"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"status": "degraded", "mongo": "unavailable",
+			"isolation": s.cfg.Isolation,
+		})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "mongo": "ok", "time": time.Now().UTC()})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "ok", "mongo": "ok", "time": time.Now().UTC(),
+		"isolation":   s.cfg.Isolation,
+		"pluginHosts": s.pluginHosts.Count(),
+	})
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {

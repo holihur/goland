@@ -39,6 +39,12 @@ func (s *Server) lspWS(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "origin", "websocket origin is not allowed")
 		return
 	}
+	key := "lsp:" + ws.ID.Hex()
+	if !s.runtime.acquire(key, MaxLSPPerWorkspace) {
+		writeError(w, http.StatusTooManyRequests, "too_many_lsp", "too many language servers for this workspace")
+		return
+	}
+	defer s.runtime.release(key)
 	command, args, err := s.lspCommand(language)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "lsp_unavailable", err.Error())
@@ -81,6 +87,13 @@ func (s *Server) lspWS(w http.ResponseWriter, r *http.Request) {
 		_ = conn.WriteJSON(lspErrorNotification("could not start language server: " + err.Error()))
 		return
 	}
+	unregister := s.processes.add(ws.ID.Hex(), func() {
+		cancel()
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+	})
+	defer unregister()
 	s.log.Info("language server started", "language", language, "workspace", ws.ID.Hex(), "pid", cmd.Process.Pid)
 	defer func() {
 		cancel()

@@ -116,11 +116,21 @@ func (s *Server) finishInstall(w http.ResponseWriter, r *http.Request, installed
 		Description: installed.Manifest.Description, Manifest: raw,
 		PackageDir: installed.Dir, InstalledBy: user.ID,
 	}
+	// A healthy host keeps executing the old package after its directory has
+	// been replaced. Stop hosts and proxied LSP/DAP workers before activating
+	// the new version; they restart lazily on the next request.
+	s.pluginHosts.StopPlugin(rec.PluginID)
+	s.stopAllPluginWorkersForPlugin(rec.PluginID)
 	if err := s.store.UpsertPlugin(r.Context(), rec); err != nil {
 		s.log.Warn("store plugin failed", "plugin", rec.PluginID, "err", err)
-		_ = s.plugins.RemoveVersion(rec.PluginID, rec.Version)
+		if rollbackErr := installed.Rollback(); rollbackErr != nil {
+			s.log.Error("plugin rollback failed", "plugin", rec.PluginID, "err", rollbackErr)
+		}
 		writeError(w, http.StatusInternalServerError, "internal", "could not store plugin")
 		return
+	}
+	if err := installed.Commit(); err != nil {
+		s.log.Warn("plugin backup cleanup failed", "plugin", rec.PluginID, "err", err)
 	}
 	s.audit(r, "plugin.install", rec.PluginID, rec.Version)
 	writeJSON(w, http.StatusCreated, map[string]any{"plugin": pluginViewFrom(*rec)})

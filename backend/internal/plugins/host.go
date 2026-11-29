@@ -89,10 +89,11 @@ type Host struct {
 	stopOnce sync.Once
 	stopping atomic.Bool
 
-	stateMu sync.Mutex
-	state   string
-	lastErr string
-	stderr  string
+	stateMu  sync.Mutex
+	state    string
+	lastErr  string
+	stderr   string
+	lastUsed atomic.Int64
 
 	commandSem chan struct{}
 }
@@ -150,6 +151,7 @@ func StartHost(ctx context.Context, spec HostSpec) (*Host, error) {
 		state:      "starting",
 		commandSem: make(chan struct{}, MaxConcurrentCommands),
 	}
+	h.touch()
 	go h.readStdout(stdout)
 	go h.readStderr(stderr)
 	go h.wait()
@@ -326,7 +328,22 @@ func (h *Host) writeResponse(resp *RPCResponse) {
 	_ = h.writeMessage(resp)
 }
 
+func (h *Host) touch() {
+	h.lastUsed.Store(time.Now().UnixNano())
+}
+
+// LastUsed reports when the host last handled an RPC. It is used for idle
+// host eviction.
+func (h *Host) LastUsed() time.Time {
+	n := h.lastUsed.Load()
+	if n == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, n)
+}
+
 func (h *Host) call(ctx context.Context, method string, params any, timeout time.Duration) (json.RawMessage, error) {
+	h.touch()
 	id := h.nextID.Add(1)
 	call := &pendingCall{ch: make(chan *RPCResponse, 1)}
 	h.mu.Lock()

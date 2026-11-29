@@ -29,10 +29,43 @@ type Installer struct {
 
 // Installed describes a successfully installed package.
 type Installed struct {
-	Manifest *Manifest
-	Dir      string
-	Files    int
-	Bytes    int64
+	Manifest  *Manifest
+	Dir       string
+	Files     int
+	Bytes     int64
+	BackupDir string
+}
+
+// Commit removes the previous package directory after the caller has
+// successfully persisted the new package record.
+func (i *Installed) Commit() error {
+	if i == nil || i.BackupDir == "" {
+		return nil
+	}
+	err := os.RemoveAll(i.BackupDir)
+	if err == nil {
+		i.BackupDir = ""
+	}
+	return err
+}
+
+// Rollback restores the previous package directory when persisting the new
+// package record fails. New installations are removed instead.
+func (i *Installed) Rollback() error {
+	if i == nil || i.Dir == "" {
+		return nil
+	}
+	if i.BackupDir == "" {
+		return os.RemoveAll(i.Dir)
+	}
+	if err := os.RemoveAll(i.Dir); err != nil {
+		return err
+	}
+	if err := os.Rename(i.BackupDir, i.Dir); err != nil {
+		return err
+	}
+	i.BackupDir = ""
+	return nil
 }
 
 // NewInstaller creates an installer rooted at dir.
@@ -326,12 +359,13 @@ func (i *Installer) finish(staging string) (*Installed, error) {
 	}
 	// Staging directories are 0700; workspace users must be able to traverse.
 	if err := os.Chmod(dest, 0o755); err != nil {
+		if backup != "" {
+			_ = os.RemoveAll(dest)
+			_ = os.Rename(backup, dest)
+		}
 		return nil, fmt.Errorf("set package permissions: %w", err)
 	}
-	if backup != "" {
-		_ = os.RemoveAll(backup)
-	}
-	return &Installed{Manifest: manifest, Dir: dest}, nil
+	return &Installed{Manifest: manifest, Dir: dest, BackupDir: backup}, nil
 }
 
 // RemoveVersion deletes one installed version.

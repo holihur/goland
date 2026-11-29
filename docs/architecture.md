@@ -23,6 +23,15 @@ Browser sessions are started by the backend (`--remote-debugging-port=0`), then 
 
 `deploy/backend.Dockerfile` builds the React SPA in a Node stage and copies `dist` into `/opt/goland/web`. The Go binary serves both API and SPA on port 8788; it does not embed the assets in the binary. Compose publishes it as `GOLAND_PORT` (default 8080).
 
+## Runtime limits
+
+The API bounds long-lived workspace processes so one tab or user cannot exhaust the
+host: 8 terminals, 4 language-server sockets, 4 concurrent tasks, 4 debug sessions,
+2 browser sessions and 16 plugin hosts per workspace. Plugin hosts are additionally
+capped globally at 128 and evicted after 30 minutes of inactivity. Limit violations
+return HTTP 429 for WebSocket/REST startup requests and are logged through the normal
+API audit/access log.
+
 ## Window management
 
 The IDE shell is driven by a pure layout model in `frontend/src/lib/layout.ts` and the
@@ -80,11 +89,16 @@ workspace root as cwd and the identity environment (`HOME`, `TMPDIR`, caches). M
 newline-delimited JSON-RPC 2.0; `initialize` receives workspace id, root and merged config;
 `health` must return `ok`. Requests have timeouts, output is capped, and crashes fail pending
 calls and surface a `crashed` event. `HostManager` keeps one host per workspace/plugin,
-restarts crashed hosts lazily and stops process groups on disable, uninstall, workspace
-delete or shutdown.
+restarts crashed hosts lazily, evicts hosts idle for 30 minutes, and stops process groups on
+disable, uninstall, reinstall, workspace delete or shutdown. Reinstalling a plugin stops the
+old host and proxied LSP/DAP workers before the new package becomes active, so a running
+host never executes files from a replaced package directory.
 
 Plugin notifications (`command/output`, `ui/status`, `ui/panel`, `ui/notify`, `log`) fan out
-through `pluginEventHub` to `/api/ws/workspaces/{id}/plugins`. Command execution is an
+through `pluginEventHub` to `/api/ws/workspaces/{id}/plugins`. The API registers long-lived
+terminal, LSP and task processes in a workspace-scoped registry as well as plugin hosts,
+proxied LSP/DAP workers, debug adapters and browser sessions. `Server.Shutdown` and workspace
+deletion stop the registry; child process groups also receive a parent-death signal. Command execution is an
 authenticated `POST /plugins/{plugin}/commands/{command}` and can be cancelled with
 `POST /plugins/{plugin}/cancel`.
 

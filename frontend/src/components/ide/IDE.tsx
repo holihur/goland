@@ -1,8 +1,8 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import type { Diagnostic, User, Workspace } from "@/lib/types";
-import { LSPClient, languageForPath, type SourceLocation } from "@/lib/lsp";
+import type { SourceLocation } from "@/lib/lsp";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ActivityBar, ReferencesDialog, WelcomePane, type SideView } from "./IDEparts";
 import { BottomPanel } from "./BottomPanel";
@@ -20,11 +20,11 @@ import { useEditorViewState } from "@/lib/useEditorViewState";
 import { useFileURL } from "@/lib/useFileURL";
 import { useFileAssociations } from "@/lib/useFileAssociations";
 import { useRestoreTabs } from "@/lib/useRestoreTabs";
+import { useWorkspaceLSP } from "@/lib/useWorkspaceLSP";
 import { useFileRename } from "@/lib/useFileRename";
 import { loadEditorTab } from "@/lib/editorTabs";
 import { useBreakpoints } from "@/lib/useBreakpoints";
 import { usePluginContributions } from "@/lib/usePluginContributions";
-import { pluginLspSocket } from "@/lib/plugin-api";
 import { cn } from "@/lib/utils";
 import { IdeFooter } from "./IdeFooter";
 import { buildPaletteActions } from "./paletteActions";
@@ -115,13 +115,19 @@ export function IDE({
   );
   const plugins = usePluginContributions(workspace.id, activePath, getCursorLine);
   const { breakpoints, setBreakpoints, toggleBreakpoint } = useBreakpoints();
-  const [lspClients, setLspClients] = useState<Record<string, LSPClient>>({});
-  const [lspStatus, setLspStatus] = useState<Record<string, string>>({});
   const [jumpTo, setJumpTo] = useState<(SourceLocation & { nonce: number }) | null>(null);
   const [locationsDialog, setLocationsDialog] = useState<{ title: string; locations: SourceLocation[] } | null>(null);
-  const lspRef = useRef<Record<string, LSPClient>>({});
-  const lspErrorNotified = useRef<Set<string>>(new Set());
   const activeTab = tabs.find((tab) => tab.path === activePath) ?? null;
+  const handleLSPDiagnostics = useCallback((path: string, items: Diagnostic[]) => {
+    setDiagnostics((current) => ({ ...current, [path]: items }));
+  }, []);
+  const { lspClients, lspStatus, lspTargetForPath, lspClientForPath } = useWorkspaceLSP({
+    workspaceId: workspace.id,
+    workspaceRoot: workspace.rootPath,
+    activePath,
+    plugins: plugins.enabled,
+    onDiagnostics: handleLSPDiagnostics,
+  });
   const draftForFile = useDrafts(user.id, workspace.id, tabs, tabsRef);
   const fileAssociations = useFileAssociations(user.id);
   const handleFileRenamed = useFileRename({
@@ -146,64 +152,6 @@ export function IDE({
     unassignTab,
     selectTab,
   });
-  useEffect(() => {
-    return () => {
-      for (const client of Object.values(lspRef.current)) client?.dispose();
-      lspRef.current = {};
-    };
-  }, []);
-  const pluginLanguageForPath = (path: string) => {
-    const lower = path.toLowerCase();
-    for (const plugin of plugins.enabled) {
-      for (const language of plugin.manifest?.contributes.languages ?? []) {
-        if (language.extensions.some((extension) => lower.endsWith(extension))) {
-          return { plugin, language };
-        }
-      }
-    }
-    return null;
-  };
-  const lspTargetForPath = (path: string): { key: string; language: string; socketUrl?: string } | null => {
-    const pluginLanguage = pluginLanguageForPath(path);
-    if (pluginLanguage) {
-      return {
-        key: `plugin:${pluginLanguage.plugin.id}:${pluginLanguage.language.id}`,
-        language: pluginLanguage.language.languageId,
-        socketUrl: pluginLspSocket(workspace.id, pluginLanguage.plugin.id, pluginLanguage.language.id),
-      };
-    }
-    const builtin = languageForPath(path);
-    if (builtin) return { key: builtin, language: builtin };
-    return null;
-  };
-
-  const lspClientForPath = (path: string): LSPClient | null => {
-    const target = lspTargetForPath(path);
-    return target ? (lspRef.current[target.key] ?? null) : null;
-  };
-
-  useEffect(() => {
-    const path = activeTab?.path;
-    if (!path) return;
-    const target = lspTargetForPath(path);
-    if (!target || lspRef.current[target.key]) return;
-    const client = new LSPClient(
-      workspace.id,
-      workspace.rootPath,
-      target.language,
-      (file, items) => setDiagnostics((current) => ({ ...current, [file]: items })),
-      (status) => setLspStatus((current) => ({ ...current, [target.key]: status })),
-      (message) => {
-        if (lspErrorNotified.current.has(target.key)) return;
-        lspErrorNotified.current.add(target.key);
-        toast.error(message);
-      },
-      target.socketUrl,
-    );
-    lspRef.current[target.key] = client;
-    setLspClients({ ...lspRef.current });
-  }, [activeTab?.path, workspace.id, workspace.rootPath, plugins.plugins]);
-
   const refreshTree = useCallback(() => setTreeKey((value) => value + 1), []);
   const refreshGit = useCallback(() => {
     setGitKey((value) => value + 1);

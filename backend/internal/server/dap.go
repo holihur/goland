@@ -77,6 +77,10 @@ func (s *Server) debugWS(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		if !s.debugCapacity(ws.ID.Hex()) {
+			writeError(w, http.StatusTooManyRequests, "too_many_debug_sessions", "too many debug sessions for this workspace")
+			return
+		}
 		identity, err := s.workspaces.Identity(r.Context(), ws)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "isolation_failed", err.Error())

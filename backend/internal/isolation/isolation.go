@@ -229,11 +229,45 @@ func (id *Identity) Env(root string) []string {
 }
 
 func (id *Identity) Apply(cmd *exec.Cmd) {
-	if !id.Enabled {
-		return
-	}
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
+	// Do not leave workspace processes orphaned when the API exits unexpectedly.
+	cmd.SysProcAttr.Pdeathsig = syscall.SIGKILL
+	if !id.Enabled {
+		return
+	}
 	cmd.SysProcAttr.Credential = &syscall.Credential{Uid: id.UID, Gid: id.GID, Groups: []uint32{}}
+}
+
+// Remove tears down the Unix identity and home directory provisioned for a
+// workspace. It is best-effort: callers should not fail an already committed
+// workspace deletion because a userdel/groupdel cleanup step failed.
+func (m *Manager) Remove(ctx context.Context, w *store.Workspace) error {
+	if !m.enabled || w == nil || w.UnixUID <= 0 || !strings.HasPrefix(w.UnixUser, "goland-") {
+		return nil
+	}
+	homes := filepath.Join(m.dataDir, "homes")
+	home := filepath.Join(homes, w.ID.Hex())
+	if !strings.HasPrefix(home, homes+string(filepath.Separator)) {
+		return fmt.Errorf("refusing to remove unexpected home path %q", home)
+	}
+	var failures []string
+	if _, err := user.Lookup(w.UnixUser); err == nil {
+		if out, err := exec.CommandContext(ctx, "userdel", "--force", w.UnixUser).CombinedOutput(); err != nil {
+			failures = append(failures, fmt.Sprintf("userdel: %s: %s", err, strings.TrimSpace(string(out))))
+		}
+	}
+	if _, err := user.LookupGroup(w.UnixUser); err == nil {
+		if out, err := exec.CommandContext(ctx, "groupdel", w.UnixUser).CombinedOutput(); err != nil {
+			failures = append(failures, fmt.Sprintf("groupdel: %s: %s", err, strings.TrimSpace(string(out))))
+		}
+	}
+	if err := os.RemoveAll(home); err != nil {
+		failures = append(failures, fmt.Sprintf("remove home: %v", err))
+	}
+	if len(failures) > 0 {
+		return errors.New(strings.Join(failures, "; "))
+	}
+	return nil
 }

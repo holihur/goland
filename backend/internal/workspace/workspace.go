@@ -238,6 +238,13 @@ func (m *Manager) Delete(ctx context.Context, ownerID, id primitive.ObjectID) er
 	return nil
 }
 
+// Cleanup removes the per-workspace Unix identity and cached home after the
+// workspace record has been deleted. Files under the workspace root are handled
+// by Delete and are never touched here.
+func (m *Manager) Cleanup(ctx context.Context, w *store.Workspace) error {
+	return m.isolation.Remove(ctx, w)
+}
+
 func (m *Manager) Token(w *store.Workspace) (string, error) {
 	return m.box.Decrypt(w.EncryptedToken)
 }

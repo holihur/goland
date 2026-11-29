@@ -33,7 +33,9 @@ Losing `master.key` makes stored Git tokens unreadable.
 
 ## Health
 
-`GET /api/health` returns 200 when Mongo is reachable. Compose uses this endpoint for its healthcheck.
+`GET /api/health` returns 200 when Mongo is reachable. It also reports the isolation mode
+(`user` or `none`) and the number of running plugin hosts. Compose uses this endpoint for its
+healthcheck.
 
 ## Logs
 
@@ -54,7 +56,9 @@ their manifests and the per-workspace enable/configuration records. Back up both
 Install through the admin UI (**user menu → Plugins**) by uploading a zip with `manifest.json`
 at the root (or inside one wrapper directory) or by entering an existing server directory.
 A workspace owner enables and configures the plugin under **Workspace settings → Plugins**.
-Disabling stops the host process; the package remains installed.
+Disabling stops the host process; the package remains installed. Idle plugin hosts are
+evicted automatically after 30 minutes. Reinstalling a plugin stops its old host and
+LSP/DAP workers before the new package is activated.
 
 Build the example plugin and package it for upload:
 

@@ -74,6 +74,12 @@ func (s *Server) taskWS(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "origin", "websocket origin is not allowed")
 		return
 	}
+	key := "task:" + ws.ID.Hex()
+	if !s.runtime.acquire(key, MaxTasksPerWorkspace) {
+		writeError(w, http.StatusTooManyRequests, "too_many_tasks", "too many running tasks for this workspace")
+		return
+	}
+	defer s.runtime.release(key)
 	conn, err := wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
@@ -120,6 +126,13 @@ func (s *Server) taskWS(w http.ResponseWriter, r *http.Request) {
 		_ = conn.WriteJSON(map[string]string{"type": "error", "message": err.Error()})
 		return
 	}
+	unregister := s.processes.add(ws.ID.Hex(), func() {
+		cancel()
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+	})
+	defer unregister()
 	s.audit(r, "task.run", ws.ID.Hex(), task.ID)
 	go func() {
 		<-runCtx.Done()

@@ -13,6 +13,7 @@ import (
 const (
 	MaxHostsPerWorkspace = 16
 	MaxHostsTotal        = 128
+	DefaultIdleTimeout   = 30 * time.Minute
 )
 
 type hostFailure struct {
@@ -22,10 +23,11 @@ type hostFailure struct {
 }
 
 type HostManager struct {
-	mu       sync.Mutex
-	hosts    map[string]*Host
-	failures map[string]hostFailure
-	log      *slog.Logger
+	mu          sync.Mutex
+	hosts       map[string]*Host
+	failures    map[string]hostFailure
+	log         *slog.Logger
+	IdleTimeout time.Duration
 }
 
 // NewHostManager creates an empty manager.
@@ -33,7 +35,10 @@ func NewHostManager(log *slog.Logger) *HostManager {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &HostManager{hosts: make(map[string]*Host), failures: make(map[string]hostFailure), log: log}
+	return &HostManager{
+		hosts: make(map[string]*Host), failures: make(map[string]hostFailure), log: log,
+		IdleTimeout: DefaultIdleTimeout,
+	}
 }
 
 func hostKey(workspaceID, pluginID string) string {
@@ -43,6 +48,11 @@ func hostKey(workspaceID, pluginID string) string {
 // Ensure returns a running host, starting one if needed. Crashed hosts are
 // replaced on the next request.
 func (m *HostManager) Ensure(ctx context.Context, spec HostSpec) (*Host, error) {
+	// Reclaim hosts that have been idle for a while before enforcing global
+	// and per-workspace limits. Stopping is done outside the manager lock.
+	for _, host := range m.sweepIdle(time.Now()) {
+		host.Stop()
+	}
 	key := hostKey(spec.WorkspaceID, spec.PluginID)
 	m.mu.Lock()
 	existing := m.hosts[key]
@@ -87,6 +97,35 @@ func (m *HostManager) Ensure(ctx context.Context, spec HostSpec) (*Host, error) 
 	m.mu.Unlock()
 	m.log.Info("plugin host started", "workspace", spec.WorkspaceID, "plugin", spec.PluginID)
 	return host, nil
+}
+
+// sweepIdle removes healthy hosts whose last RPC is older than IdleTimeout.
+func (m *HostManager) sweepIdle(now time.Time) []*Host {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.IdleTimeout <= 0 {
+		return nil
+	}
+	var removed []*Host
+	for key, host := range m.hosts {
+		if !host.Healthy() {
+			continue
+		}
+		last := host.LastUsed()
+		if now.Sub(last) < m.IdleTimeout {
+			continue
+		}
+		delete(m.hosts, key)
+		delete(m.failures, key)
+		removed = append(removed, host)
+	}
+	return removed
+}
+
+func (m *HostManager) Count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.hosts)
 }
 
 func (m *HostManager) countWorkspaceLocked(workspaceID string) int {

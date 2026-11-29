@@ -416,3 +416,27 @@ func TestManagerFailureBackoffAndReset(t *testing.T) {
 		t.Fatalf("failure not cleared: %q", failure)
 	}
 }
+
+func TestManagerEvictsIdleHosts(t *testing.T) {
+	manager := NewHostManager(nil)
+	manager.IdleTimeout = 10 * time.Millisecond
+	spec := withHelperEnv(t, helperSpec(t, ""), "")
+	host, err := manager.Ensure(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	// A different workspace triggers the sweep before limit accounting.
+	next := spec
+	next.WorkspaceID = "ws2"
+	if _, err := manager.Ensure(context.Background(), next); err != nil {
+		t.Fatal(err)
+	}
+	defer manager.StopAll()
+	if host.Healthy() {
+		t.Fatal("idle host was not stopped")
+	}
+	if manager.Count() != 1 {
+		t.Fatalf("host count = %d, want 1", manager.Count())
+	}
+}

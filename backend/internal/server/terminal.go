@@ -54,6 +54,12 @@ func (s *Server) terminalWS(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "origin", "websocket origin is not allowed")
 		return
 	}
+	key := "terminal:" + ws.ID.Hex()
+	if !s.runtime.acquire(key, MaxTerminalsPerWorkspace) {
+		writeError(w, http.StatusTooManyRequests, "too_many_terminals", "too many open terminals for this workspace")
+		return
+	}
+	defer s.runtime.release(key)
 	conn, err := wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		s.log.Warn("terminal websocket upgrade failed", "err", err)
@@ -77,6 +83,13 @@ func (s *Server) terminalWS(w http.ResponseWriter, r *http.Request) {
 		_ = conn.WriteJSON(map[string]string{"type": "error", "message": "could not start terminal: " + err.Error()})
 		return
 	}
+	unregister := s.processes.add(ws.ID.Hex(), func() {
+		_ = ptmx.Close()
+		if cmd.Process != nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+	})
+	defer unregister()
 	defer func() {
 		_ = ptmx.Close()
 		if cmd.Process != nil {

@@ -59,6 +59,10 @@ func (s *Server) startBrowser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "workspace_unavailable", err.Error())
 		return
 	}
+	if !s.browserCapacity(ws.ID.Hex()) {
+		writeError(w, http.StatusTooManyRequests, "too_many_browsers", "too many browser sessions for this workspace")
+		return
+	}
 	identity, err := s.workspaces.Identity(r.Context(), ws)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "isolation_failed", err.Error())

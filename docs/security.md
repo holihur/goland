@@ -5,7 +5,7 @@
 - Authentication: admin-created accounts, argon2id passwords, HttpOnly SameSite session cookie, server-side sessions, double-submit CSRF header, optional TOTP MFA (with forced enrollment), optional OIDC single sign-on, and scoped personal access tokens.
 - Authorization: every workspace lookup includes `ownerId`; cross-tenant resources return 404 to avoid existence leaks.
 - Filesystem: API paths are relative, canonicalized, checked against the workspace root, and checked after resolving the deepest existing ancestor. `.git` is denied, symlink escape is rejected.
-- Processes: terminal, LSP, tasks and debuggers run as a per-workspace Unix UID. Workspace roots are mode 0700.
+- Processes: terminal, LSP, tasks and debuggers run as a per-workspace Unix UID. Workspace roots are mode 0700. Child process groups receive a parent-death signal, and workspace deletion removes the provisioned Unix user, group and home directory.
 - Secrets: Git tokens and pending TOTP secrets are AES-256-GCM encrypted with a key stored outside Mongo. Recovery codes and personal access tokens are stored as SHA-256 hashes. Plaintext credentials are returned only once at creation.
 - WebSockets: authenticated by session cookie; Origin is validated against the request host or `GOLAND_ALLOWED_ORIGINS`.
 - OIDC: authorization-code flow with state, nonce and PKCE; ID tokens are verified against the provider JWKS, issuer and audience. Verified email is required by default and auto-provisioning is disabled by default.

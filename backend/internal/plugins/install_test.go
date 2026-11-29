@@ -103,7 +103,11 @@ func TestInstallDirAndReinstall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(src, "marker"), []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := installer.InstallDir(src); err != nil {
+	reinstalled, err := installer.InstallDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reinstalled.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "marker")); err != nil {
@@ -288,5 +292,54 @@ func TestInstallerRoundTripManifest(t *testing.T) {
 	installer := NewInstaller(filepath.Join(t.TempDir(), "plugins"))
 	if _, err := installer.InstallZip(packageZip(t, files)); err == nil {
 		t.Fatal("package missing debugger server accepted")
+	}
+}
+
+func TestInstalledRollbackRestoresPreviousVersion(t *testing.T) {
+	src := writePackageDir(t, packageFiles(t))
+	installer := NewInstaller(filepath.Join(t.TempDir(), "plugins"))
+	first, err := installer.InstallDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	dest := installer.PackageDir("demo.plugin", "1.2.3")
+	if err := os.WriteFile(filepath.Join(src, "marker"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Install once with the marker so the previous package is distinguishable.
+	old, err := installer.InstallDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "marker"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	next, err := installer.InstallDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if marker, err := os.ReadFile(filepath.Join(dest, "marker")); err != nil || string(marker) != "new" {
+		t.Fatalf("new package not active: %q %v", marker, err)
+	}
+	if err := next.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if marker, err := os.ReadFile(filepath.Join(dest, "marker")); err != nil || string(marker) != "old" {
+		t.Fatalf("rollback did not restore old package: %q %v", marker, err)
+	}
+	entries, err := os.ReadDir(filepath.Dir(dest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), ".old-") {
+			t.Fatalf("rollback left backup %q", entry.Name())
+		}
 	}
 }
