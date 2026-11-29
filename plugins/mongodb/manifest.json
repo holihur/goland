@@ -1,0 +1,38 @@
+{
+  "apiVersion": 1,
+  "id": "mongodb",
+  "name": "MongoDB",
+  "version": "1.0.0",
+  "description": "Inspect MongoDB databases and collections and evaluate JavaScript with mongosh.",
+  "executable": "bin/mongodb",
+  "contributes": {
+    "commands": [
+      { "id": "mongodb.ping", "title": "MongoDB: Ping" },
+      { "id": "mongodb.databases", "title": "MongoDB: List databases" },
+      { "id": "mongodb.collections", "title": "MongoDB: List collections" },
+      { "id": "mongodb.stats", "title": "MongoDB: Database stats" },
+      { "id": "mongodb.eval", "title": "MongoDB: Evaluate JavaScript" },
+      { "id": "mongodb.run", "title": "MongoDB: Run action" }
+    ],
+    "status": [
+      { "id": "mongodb.status", "text": "MongoDB", "tooltip": "MongoDB connection status", "command": "mongodb.ping" }
+    ],
+    "settings": [
+      {
+        "id": "mongodb.settings",
+        "title": "MongoDB",
+        "fields": [
+          { "key": "binary", "type": "text", "label": "mongosh binary", "default": "mongosh", "required": true },
+          { "key": "uri", "type": "text", "label": "Connection URI", "default": "mongodb://127.0.0.1:27017", "required": true },
+          { "key": "database", "type": "text", "label": "Default database", "placeholder": "admin" },
+          { "key": "timeout", "type": "number", "label": "Query timeout (seconds)", "default": 15, "min": 5, "max": 55 }
+        ]
+      }
+    ],
+    "frontends": [
+      { "id": "mongodb.console", "title": "MongoDB console", "icon": "database", "entry": "web/app.js", "description": "Ping, list databases/collections and evaluate mongosh JavaScript." }
+    ]
+  },
+  "icon": "database",
+  "uiApiVersion": 1
+}

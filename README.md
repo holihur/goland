@@ -2,6 +2,57 @@
 
 A self-hosted web IDE focused on **Go** and **TypeScript**. It combines a React + CodeMirror 6 frontend, a Go API, MongoDB metadata storage, per-workspace Linux user isolation, LSP, PTY terminals, task running, Git and DAP debugging.
 
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph Browser["Browser — trusted, same-origin UI"]
+        SPA["React IDE<br/>CodeMirror 6, panels, command center"]
+        Native["Native plugin surfaces<br/>Web Components: consoles, viewers, source control"]
+        Sockets["WebSocket clients<br/>PTY · LSP · DAP · tasks · plugin events"]
+    end
+
+    subgraph Server["Go API — single binary"]
+        HTTP["chi HTTP server<br/>REST API · SPA assets · same-origin plugin assets"]
+        Auth["Sessions · CSRF · RBAC<br/>TOTP MFA · OIDC · PAT / MCP"]
+        Services["File and Git services<br/>atomic writes · ETags · search"]
+        PluginMgr["Plugin manager<br/>install · enable · config · lifecycle"]
+        Workers["Process workers<br/>PTY · LSP · DAP · task runner"]
+    end
+
+    subgraph Runtime["Workspace runtime — unprivileged Unix UID"]
+        PluginProc["Plugin host processes<br/>JSON-RPC 2.0 over stdio"]
+        FS[("Workspace roots<br/>files, drafts, Git repos")]
+        Tools["CLI and language tools<br/>gopls · tsserver · dlv · git<br/>docker · redis-cli · mongosh · mysql"]
+    end
+
+    Mongo[("MongoDB<br/>users · sessions · workspaces<br/>plugins · preferences · audit")]
+
+    SPA --> HTTP
+    Native --> HTTP
+    Sockets --> HTTP
+    HTTP --> Auth
+    HTTP --> Services
+    HTTP --> PluginMgr
+    HTTP --> Workers
+    Auth --> Mongo
+    Services --> Mongo
+    Services --> FS
+    PluginMgr --> Mongo
+    PluginMgr -.->|spawn / stop| PluginProc
+    Workers --> FS
+    Workers --> Tools
+    PluginProc --> FS
+    PluginProc --> Tools
+    PluginProc -.->|status · panels · output| Sockets
+```
+
+The API is the only process with privileged access to MongoDB and workspace roots. Every
+pty, language server, debug adapter, task and plugin host runs as the workspace's dedicated
+Unix user. Plugin frontends are served by the same origin but are admin-installed and
+workspace-enabled; declarative panels/forms render without executing plugin code, while
+native frontends run as trusted Web Components with Shadow DOM.
+
 ## Status
 
 Implemented:
@@ -26,13 +77,16 @@ Implemented:
 - Personal access tokens with scoped permissions and a stateless MCP endpoint for external agents.
 - Docker Compose production stack definitions.
 - Docker plugin (`plugins/docker`): container/image inspection, Compose actions, logs, builds, status and a Web Component console.
+- Redis, MySQL and MongoDB plugins (`plugins/redis`, `plugins/mysql`, `plugins/mongodb`): connection-aware consoles for key scanning/commands, SQL queries and mongosh evaluation, with status and settings.
+- Viewer plugins (`plugins/image-viewer`, `plugins/pdf-editor`, `plugins/hex-editor`) plus Go/TypeScript LSP and Delve DAP plugins; all participate in the same contribution model.
+- mise plugin (`plugins/mise`): task/tool discovery, installation and run targets.
 - Ten languages (including RTL), light/dark themes and a focused settings dialog.
 - Go and Vitest coverage gates, ESLint/typecheck, source file limit and GitHub Actions CI.
 
 Verification status:
 
-- Go tests: 76.3% statement coverage, `go vet` and `gofmt` clean.
-- Frontend: ESLint, typecheck, 203 Vitest tests at 94.0% line coverage.
+- Go tests: `go test ./...` passes with the coverage gate enforced by CI; `go vet` and `gofmt` clean.
+- Frontend: ESLint, typecheck and 235 Vitest tests pass.
 - Playwright is configured to run the full suite in the GitHub Actions `E2E` workflow and upload reports, traces, screenshots and logs. Local Playwright runs are optional because the browser debug suite is resource-heavy.
 - Repeat the Compose cold-start check after infrastructure changes.
 
@@ -57,10 +111,12 @@ Below 900px viewport width the IDE renders only the active group and disables sp
 
 ## Plugins
 
-Plugins are local packages (`manifest.json` + executables under `bin/`) installed by an
-administrator from a server directory or a zip upload. Workspace owners enable them per
-workspace and edit the declarative settings form. No plugin JavaScript runs in the page:
-the frontend renders only manifest-declared commands, panels, status items and forms.
+Plugins are local packages (`manifest.json` plus optional executables under `bin/` and
+Web Components under `web/`) installed by an administrator from a server directory or a zip
+upload. Workspace owners enable them per workspace and edit the declarative settings form.
+Declarative commands, panels, status and forms never execute plugin JavaScript; native
+frontends, viewers and source-control panels do, after an administrator installs and a
+workspace enables them.
 
 - Plugin processes run as the workspace Unix UID with the workspace as cwd and isolated
   `HOME`/`TMPDIR`, JSON-RPC 2.0 over stdio, per-call timeouts, output caps and process-group
@@ -71,6 +127,39 @@ the frontend renders only manifest-declared commands, panels, status items and f
 - Languages and debuggers: a plugin can provide stdio LSP/DAP servers. The host proxies
   frames over `/api/ws/workspaces/<id>/plugins/<plugin>/lsp/<server>` and
   `/api/ws/workspaces/<id>/plugins/<plugin>/debug/<kind>`.
+- Native frontends: `contributes.frontends`, `contributes.viewers`, `contributes.sourceControl`
+  and `contributes.runs` are served by the host as ES-module Web Components. Viewers receive
+  authenticated raw/binary file actions; source control and consoles receive workspace and
+  file-open callbacks. Declarative panels, status and settings do not execute plugin code.
+
+### Plugin lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Admin
+    participant Browser
+    participant API as Go API
+    participant Manager as HostManager
+    participant Host as Plugin host process
+    participant Workspace as Workspace filesystem
+
+    Admin->>API: POST /api/admin/plugins (zip or directory)
+    API->>Manager: validate manifest + install package
+    Browser->>API: PUT /workspaces/:id/plugins/:plugin (enabled + config)
+    API->>Manager: Ensure(workspace, plugin, config)
+    Manager->>Host: spawn as workspace UID; initialize
+    Browser->>API: GET /plugins/:plugin/frontend/*.js
+    Browser->>API: POST /plugins/:plugin/commands/:command
+    API->>Host: command/execute (JSON-RPC)
+    Host->>Workspace: invoke tool / read / write
+    Host-->>API: output + ui notifications
+    API-->>Browser: JSON result + WebSocket events
+    Browser->>API: PUT /workspaces/:id/plugins/:plugin (disable)
+    API->>Manager: Stop
+    Manager->>Host: graceful shutdown / process-group kill
+```
+
 - Example: [`plugins/demo`](plugins/demo) covers commands, panels,
   status, settings, save formatting and pre-commit hooks. Build and package it with:
 

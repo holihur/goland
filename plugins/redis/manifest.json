@@ -1,0 +1,43 @@
+{
+  "apiVersion": 1,
+  "id": "redis",
+  "name": "Redis",
+  "version": "1.0.0",
+  "description": "Inspect, query and manage Redis databases from the IDE.",
+  "executable": "bin/redis",
+  "contributes": {
+    "commands": [
+      { "id": "redis.ping", "title": "Redis: Ping" },
+      { "id": "redis.info", "title": "Redis: Server info" },
+      { "id": "redis.scan", "title": "Redis: Scan keys" },
+      { "id": "redis.get", "title": "Redis: Get key" },
+      { "id": "redis.dbsize", "title": "Redis: Database size" },
+      { "id": "redis.command", "title": "Redis: Run command" },
+      { "id": "redis.run", "title": "Redis: Run action" }
+    ],
+    "status": [
+      { "id": "redis.status", "text": "Redis", "tooltip": "Redis connection status", "command": "redis.ping" }
+    ],
+    "settings": [
+      {
+        "id": "redis.settings",
+        "title": "Redis",
+        "fields": [
+          { "key": "binary", "type": "text", "label": "redis-cli binary", "default": "redis-cli", "required": true },
+          { "key": "host", "type": "text", "label": "Host", "default": "127.0.0.1", "required": true },
+          { "key": "port", "type": "text", "label": "Port", "default": "6379", "required": true },
+          { "key": "username", "type": "text", "label": "ACL username", "help": "Optional Redis 6+ username." },
+          { "key": "password", "type": "text", "label": "Password", "help": "Passed through REDISCLI_AUTH, not command arguments." },
+          { "key": "database", "type": "text", "label": "Database number", "default": "0" },
+          { "key": "tls", "type": "boolean", "label": "Use TLS" },
+          { "key": "timeout", "type": "number", "label": "Command timeout (seconds)", "default": 15, "min": 5, "max": 55 }
+        ]
+      }
+    ],
+    "frontends": [
+      { "id": "redis.console", "title": "Redis console", "icon": "database", "entry": "web/app.js", "description": "Ping, scan keys, inspect info and run redis-cli commands." }
+    ]
+  },
+  "icon": "database",
+  "uiApiVersion": 1
+}

@@ -83,6 +83,25 @@ jobs:
       - name: Build embedded agent plugin
         run: cd plugins/agent && go build ./...
 
+  plugins:
+    name: Plugin modules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+      - name: Test and build plugins
+        run: |
+          set -e
+          for dir in plugins/*; do
+            [ -f "$dir/go.mod" ] || continue
+            [ "$dir" = "plugins/agent" ] && continue
+            echo "::group::$dir"
+            (cd "$dir" && go test ./... && go build ./...)
+            echo "::endgroup::"
+          done
+
   source-limits:
     name: Source file limits
     runs-on: ubuntu-latest

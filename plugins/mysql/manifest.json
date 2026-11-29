@@ -1,0 +1,41 @@
+{
+  "apiVersion": 1,
+  "id": "mysql",
+  "name": "MySQL",
+  "version": "1.0.0",
+  "description": "Run SQL, inspect databases and tables, and query MySQL or MariaDB.",
+  "executable": "bin/mysql",
+  "contributes": {
+    "commands": [
+      { "id": "mysql.query", "title": "MySQL: Run query" },
+      { "id": "mysql.databases", "title": "MySQL: List databases" },
+      { "id": "mysql.tables", "title": "MySQL: List tables" },
+      { "id": "mysql.version", "title": "MySQL: Client version" },
+      { "id": "mysql.run", "title": "MySQL: Run action" }
+    ],
+    "status": [
+      { "id": "mysql.status", "text": "MySQL", "tooltip": "MySQL client status", "command": "mysql.version" }
+    ],
+    "settings": [
+      {
+        "id": "mysql.settings",
+        "title": "MySQL",
+        "fields": [
+          { "key": "binary", "type": "text", "label": "mysql client binary", "default": "mysql", "required": true },
+          { "key": "host", "type": "text", "label": "Host", "default": "127.0.0.1", "required": true },
+          { "key": "port", "type": "text", "label": "Port", "default": "3306", "required": true },
+          { "key": "user", "type": "text", "label": "User", "default": "root" },
+          { "key": "password", "type": "text", "label": "Password", "help": "Passed through MYSQL_PWD, not command arguments." },
+          { "key": "database", "type": "text", "label": "Default database" },
+          { "key": "format", "type": "select", "label": "Output format", "options": [ { "label": "Table", "value": "table" }, { "label": "TSV", "value": "batch" } ], "default": "table" },
+          { "key": "timeout", "type": "number", "label": "Query timeout (seconds)", "default": 15, "min": 5, "max": 55 }
+        ]
+      }
+    ],
+    "frontends": [
+      { "id": "mysql.console", "title": "MySQL console", "icon": "database", "entry": "web/app.js", "description": "Run SQL and inspect MySQL databases and tables." }
+    ]
+  },
+  "icon": "database",
+  "uiApiVersion": 1
+}
