@@ -1,4 +1,4 @@
-import { PluginConsole, icon } from "/plugin-ui.js";
+import { PluginConsole, icon } from "/plugin-ui.v1.js";
 
 const STYLES = `
   :host([data-layout="chat"]) .pc-body { display: flex; padding: 0; overflow: hidden; }

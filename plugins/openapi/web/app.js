@@ -1,4 +1,4 @@
-import { PluginConsole, icon } from "/plugin-ui.js";
+import { PluginConsole, icon } from "/plugin-ui.v1.js";
 
 const STYLES = `
   .oa-tabs { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--pc-border); border-radius: 8px; background: color-mix(in srgb, var(--pc-panel) 55%, transparent); }

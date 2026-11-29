@@ -8,10 +8,25 @@ import type { PluginKeybindingContribution } from "./commands";
 import type { PluginMenuContribution } from "./menus";
 import type { SideView } from "./layout";
 import { pluginLspSocket } from "./plugin-api";
-import type { WorkspacePlugin } from "./plugin-types";
+import type { PluginRun, PluginSourceControl, PluginViewer, WorkspacePlugin } from "./plugin-types";
 import { usePlugins } from "./usePlugins";
 
-export function usePluginContributions(workspaceId: string, activePath: string, cursorLine: number) {
+export interface PluginViewerEntry {
+  plugin: WorkspacePlugin;
+  viewer: PluginViewer;
+}
+
+export interface PluginSourceControlEntry {
+  plugin: WorkspacePlugin;
+  sourceControl: PluginSourceControl;
+}
+
+export interface PluginRunEntry {
+  plugin: WorkspacePlugin;
+  run: PluginRun;
+}
+
+export function usePluginContributions(workspaceId: string, activePath: string, getCursorLine: () => number) {
   const runtime = usePlugins(workspaceId);
 
   const runPluginCommand = useCallback(
@@ -20,7 +35,7 @@ export function usePluginContributions(workspaceId: string, activePath: string, 
         .execute(plugin.id, commandId, {
           path: activePath || undefined,
           selection: activePath
-            ? { startLine: cursorLine, startColumn: 1, endLine: cursorLine, endColumn: 1 }
+            ? { startLine: getCursorLine(), startColumn: 1, endLine: getCursorLine(), endColumn: 1 }
             : undefined,
           inputs: extra,
         })
@@ -30,7 +45,30 @@ export function usePluginContributions(workspaceId: string, activePath: string, 
         })
         .catch((err) => toast.error(err instanceof ApiError ? err.message : "Plugin command failed"));
     },
-    [runtime, activePath, cursorLine],
+    [runtime, activePath, getCursorLine],
+  );
+
+  const runPluginTarget = useCallback(
+    (entry: PluginRunEntry) => {
+      const label = `${entry.plugin.name}: ${entry.run.label}`;
+      window.dispatchEvent(new CustomEvent("goland:plugin-run-output", { detail: { text: `$ ${label}\n`, reset: true } }));
+      void runtime
+        .execute(entry.plugin.id, entry.run.command, { inputs: entry.run.inputs, path: activePath || undefined })
+        .then((result) => {
+          const output = result.output.trim();
+          window.dispatchEvent(new CustomEvent("goland:plugin-run-output", {
+            detail: { text: `${output || "(no output)"}\n[$ finished]\n`, reset: false },
+          }));
+        })
+        .catch((err) => {
+          const message = err instanceof ApiError ? err.message : "Plugin run target failed";
+          window.dispatchEvent(new CustomEvent("goland:plugin-run-output", {
+            detail: { text: `[error] ${message}\n`, reset: false },
+          }));
+          toast.error(message);
+        });
+    },
+    [runtime, activePath],
   );
 
   const pluginPanels = runtime.enabled.flatMap((plugin) => {
@@ -58,6 +96,17 @@ export function usePluginContributions(workspaceId: string, activePath: string, 
         })),
       )
     : [];
+
+  const pluginViewers: PluginViewerEntry[] = runtime.enabled.flatMap((plugin) =>
+    (plugin.manifest?.contributes.viewers ?? []).map((viewer) => ({ plugin, viewer })),
+  );
+  const pluginRuns: PluginRunEntry[] = runtime.enabled.flatMap((plugin) =>
+    (plugin.manifest?.contributes.runs ?? []).map((run) => ({ plugin, run })),
+  );
+  const sourceControlPlugin = runtime.enabled.find((plugin) => plugin.manifest?.contributes.sourceControl);
+  const sourceControl: PluginSourceControlEntry | null = sourceControlPlugin?.manifest?.contributes.sourceControl
+    ? { plugin: sourceControlPlugin, sourceControl: sourceControlPlugin.manifest.contributes.sourceControl }
+    : null;
 
   const pluginKeybindings: PluginKeybindingContribution[] = runtime.enabled.flatMap((plugin) =>
     (plugin.manifest?.contributes.keybindings ?? []).map((binding) => ({
@@ -98,6 +147,15 @@ export function usePluginContributions(workspaceId: string, activePath: string, 
         };
       }),
     ),
+    ...pluginRuns.map((entry) => ({
+      id: `run:${entry.plugin.id}:${entry.run.id}`,
+      label: `Run: ${entry.run.label}`,
+      description: entry.run.description || `Run target from ${entry.plugin.name}`,
+      category: "Run",
+      source: entry.plugin.name,
+      icon: <Puzzle className="h-3.5 w-3.5" />,
+      run: () => runPluginCommand(entry.plugin, entry.run.command, entry.run.inputs),
+    })),
     ...pluginEditorActions.map((action) => ({
       id: `editor:${action.id}`,
       label: action.title,
@@ -112,11 +170,15 @@ export function usePluginContributions(workspaceId: string, activePath: string, 
   return {
     ...runtime,
     runPluginCommand,
+    runPluginTarget,
     pluginPanels,
     pluginEditorActions,
     pluginPaletteActions,
     pluginKeybindings,
     pluginMenus,
+    pluginViewers,
+    pluginRuns,
+    sourceControl,
     lspSocket: pluginLspSocket,
   };
 }

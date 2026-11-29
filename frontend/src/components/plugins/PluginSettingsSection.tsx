@@ -21,7 +21,13 @@ function settingsFields(plugin: WorkspacePlugin): Array<PluginField & { configKe
   return fields;
 }
 
-export function PluginSettingsSection({ workspaceId }: { workspaceId: string }) {
+export function PluginSettingsSection({
+  workspaceId,
+  showHeading = true,
+}: {
+  workspaceId: string;
+  showHeading?: boolean;
+}) {
   const [plugins, setPlugins] = useState<WorkspacePlugin[]>([]);
   const [drafts, setDrafts] = useState<Record<string, PluginConfigValues>>({});
   const [loading, setLoading] = useState(true);
@@ -76,9 +82,11 @@ export function PluginSettingsSection({ workspaceId }: { workspaceId: string }) 
 
   return (
     <div className="min-w-0 space-y-3" data-testid="plugin-settings">
-      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-        <Puzzle className="h-3 w-3" /> Plugins
-      </div>
+      {showHeading && (
+        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <Puzzle className="h-3 w-3" /> Plugins
+        </div>
+      )}
       {plugins.map((plugin) => {
         const fields = settingsFields(plugin);
         const draft = drafts[plugin.id] ?? {};

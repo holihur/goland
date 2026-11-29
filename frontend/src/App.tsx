@@ -54,6 +54,9 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
+    // Start both requests together: the workspace list previously waited for
+    // /me to finish, adding a full round trip to every cold start.
+    const workspaceRequest = api.listWorkspaces().catch(() => ({ workspaces: [] as Workspace[] }));
     api
       .me()
       .then(({ user: me, mfaSetupRequired: setup }) => {
@@ -64,13 +67,23 @@ export default function App() {
           setPhase("ready");
           return;
         }
-        return loadWorkspaces().then(() => alive && setPhase("ready"));
+        if (initialRoute.workspaceID) {
+          // Warm the two largest route chunks while the workspace list is still
+          // in flight. These imports dedupe with React.lazy().
+          void import("@/components/ide/IDE");
+          if (initialRoute.file) void import("@/components/editor/CodeEditor");
+        }
+        return workspaceRequest.then((result) => {
+          if (!alive) return;
+          setWorkspaces(result.workspaces);
+          setPhase("ready");
+        });
       })
       .catch(() => alive && setPhase("login"));
     return () => {
       alive = false;
     };
-  }, [loadWorkspaces]);
+  }, []);
 
   useEffect(() => {
     const onUnauthorized = () => {
@@ -84,9 +97,11 @@ export default function App() {
     };
     window.addEventListener("goland:unauthorized", onUnauthorized);
     window.addEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onHash);
     return () => {
       window.removeEventListener("goland:unauthorized", onUnauthorized);
       window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onHash);
     };
   }, []);
 
@@ -94,7 +109,7 @@ export default function App() {
     (file?: string) => {
       const next = file ? `#/${selectedID}?file=${encodeURIComponent(file)}` : `#/${selectedID}`;
       setSelectedFile(file ?? "");
-      if (window.location.hash !== next) window.history.replaceState(null, "", next);
+      if (window.location.hash !== next) window.history.pushState(null, "", next);
     },
     [selectedID],
   );
@@ -125,6 +140,7 @@ export default function App() {
               return;
             }
             setPhase("loading");
+            void import("@/components/ide/IDE");
             loadWorkspaces()
               .then(() => setPhase("ready"))
               .catch(() => setPhase("ready"));

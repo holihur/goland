@@ -41,6 +41,7 @@ export function ActivityBar({
     { id: "outline", icon: <ListTree className="h-[18px] w-[18px]" />, label: "Outline" },
     { id: "git", icon: <GitBranch className="h-[18px] w-[18px]" />, label: "Source control" },
     { id: "debug", icon: <Bug className="h-[18px] w-[18px]" />, label: "Run & debug (F5)" },
+    { id: "plugins", icon: <Puzzle className="h-[18px] w-[18px]" />, label: "Plugins" },
     ...pluginPanels.map((panel) => ({
       id: panel.view,
       icon: panel.icon ?? <Puzzle className="h-[18px] w-[18px]" />,
@@ -182,10 +183,10 @@ export function WelcomePane({
 export function WorkspaceSettings({ workspace }: { workspace: Workspace }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-9 items-center border-b px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+      <div className="flex h-9 shrink-0 items-center border-b px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
         Workspace
       </div>
-      <div className="space-y-4 p-3 text-xs">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 pb-8 text-xs">
         <div>
           <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Name</div>
           <div className="mt-1">{workspace.name}</div>

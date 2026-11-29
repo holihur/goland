@@ -9,14 +9,14 @@ Implemented:
 - Multi-user admin-created accounts, HttpOnly sessions, CSRF, RBAC, TOTP MFA with forced enrollment, and optional OIDC single sign-on.
 - Local-directory workspaces and Git HTTPS clones.
 - Per-workspace unprivileged Unix UID; terminal, LSP, task and debug processes run as that UID.
-- File tree, CodeMirror tabs, editing/saving, conflict detection, filename/content search and workspace replace.
+- File tree with drag-and-drop moves, right-click actions and configurable hidden-file glob patterns, CodeMirror tabs, editing/saving, conflict detection, filename/content search and workspace replace.
 - Syntax highlighting for the 50 most common languages, matched by extension or filename and loaded on demand, so grammars stay out of the initial bundle.
 - Autosaved drafts restore unsaved tabs after a reload or browser crash, with disk-conflict warnings on save.
 - Window management: draggable sidebar/bottom-panel splitters, collapsible and maximizable panels, up to four editor groups with tabs dragged between groups, per-user/workspace layout persistence, and a touch-friendly narrow-screen layout with overlay panels.
-- Plugin system: admin-installed packages, per-workspace enable/config, JSON-RPC plugin hosts, declarative panels/status/settings, file/Git hooks, editor actions, plugin menus and keybindings, plugin-provided LSP/DAP servers, and native ES-module frontends rendered as Web Components with Shadow DOM. The optional Agent plugin embeds the vendored `agent/` runtime.
+- Plugin system: admin-installed packages, a dedicated plugins panel for per-workspace enable/config, JSON-RPC plugin hosts, declarative panels/status/settings, file/Git hooks, editor actions, plugin menus and keybindings, plugin-provided run targets, file viewers, source control providers, LSP/DAP servers, and native ES-module frontends rendered as Web Components with Shadow DOM. The optional Agent plugin embeds the vendored `agent/` runtime.
 - Command center: a dedicated configuration window for searching/running commands, rebinding shortcuts with conflict detection, and showing/reordering menu entries. Plugin contributions participate automatically.
-- gopls and typescript-language-server: diagnostics, completion, hover, go-to-definition, find-references, go-to-implementation, formatting, rename and code actions, with optional format-on-save.
-- File associations: code files open in CodeMirror, images in a zoomable image viewer, and PDFs in a same-origin PDF surface. The Command Center can add per-extension or filename rules.
+- Pluginized Go/TypeScript LSP (gopls, typescript-language-server) and Delve DAP, plus built-in fallbacks: diagnostics, completion, hover, go-to-definition, find-references, go-to-implementation, formatting, rename, code actions and Go debugging.
+- File associations: code files open in CodeMirror; image, PDF and binary files route to installed viewer plugins (Image Viewer, PDF Editor with page bookmarks, Hex Editor with byte saving). The Command Center can add per-extension or filename rules and hidden-file glob patterns.
 - URL routing: the active workspace and file path are kept in the URL, so reloading or sharing a link restores the file.
 - xterm.js PTY terminal, Go/pnpm tasks with streamed output, and a Go/Vitest test explorer with per-test run results.
 - Delve DAP for Go and js-debug DAP for Node/TypeScript: clickable gutter breakpoints, call stack, variables.

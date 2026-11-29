@@ -118,6 +118,7 @@ type Store struct {
 	WorkspacePlugins *mongo.Collection
 	APITokens        *mongo.Collection
 	BYOKKeys         *mongo.Collection
+	Preferences      *mongo.Collection
 }
 
 func Connect(ctx context.Context, uri, dbName string) (*Store, error) {
@@ -142,6 +143,7 @@ func Connect(ctx context.Context, uri, dbName string) (*Store, error) {
 		WorkspacePlugins: db.Collection("workspacePlugins"),
 		APITokens:        db.Collection("apiTokens"),
 		BYOKKeys:         db.Collection("byokKeys"),
+		Preferences:      db.Collection("userPreferences"),
 	}
 	if err := s.ensureIndexes(ctx); err != nil {
 		_ = client.Disconnect(context.Background())

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { api } from "./api";
 import type { Diagnostic, FileContent } from "./types";
 import type { EditorTab } from "@/components/ide/EditorGroups";
 import { groupOfPath, type LayoutState } from "./layout";
 import type { ViewerKind } from "./fileAssociations";
+import { loadEditorTab } from "./editorTabs";
 
 export function useRestoreTabs({
   workspaceId,
@@ -39,47 +39,12 @@ export function useRestoreTabs({
     const restore = async () => {
       for (const path of paths) {
         try {
-          const viewer = viewerFor(path);
-          if (viewer !== "code") {
-            if (!cancelled) {
-              setTabs((previous) =>
-                previous.some((tab) => tab.path === path)
-                  ? previous
-                  : [
-                      ...previous,
-                      {
-                        path,
-                        name: path.split("/").pop() ?? path,
-                        content: "",
-                        binary: true,
-                        dirty: false,
-                        viewer,
-                      },
-                    ],
-              );
-            }
-            continue;
-          }
-          const file = await api.readFile(workspaceId, path);
+          const tab = await loadEditorTab({ workspaceId, path, viewerFor, draftForFile });
           if (cancelled) return;
-          const draft = draftForFile(path, file);
-          setTabs((previous) =>
-            previous.some((tab) => tab.path === path)
-              ? previous
-              : [
-                  ...previous,
-                  {
-                    path,
-                    name: path.split("/").pop() ?? path,
-                    content: draft.content,
-                    etag: draft.etag,
-                    binary: file.binary,
-                    dirty: draft.dirty,
-                    viewer: "code",
-                  },
-                ],
-          );
-          setDiagnostics((current) => ({ ...current, [path]: current[path] ?? [] }));
+          setTabs((previous) => (previous.some((item) => item.path === path) ? previous : [...previous, tab]));
+          if (tab.viewer === "code") {
+            setDiagnostics((current) => ({ ...current, [path]: current[path] ?? [] }));
+          }
         } catch {
           if (!cancelled) unassignTab(path);
         }
@@ -94,7 +59,6 @@ export function useRestoreTabs({
     return () => {
       cancelled = true;
     };
-    // Restore is intentionally a one-shot operation for the workspace mount.
   }, [workspaceId, paths]);
 
   return ready;

@@ -30,6 +30,7 @@ export interface PluginDebuggerContribution {
   pluginName: string;
   kind: string;
   label: string;
+  launch?: Record<string, unknown>;
 }
 
 type DebugKind = string;
@@ -250,6 +251,7 @@ export function DebugPanel({
         cwd: root,
         args: [],
         console: "internalConsole",
+        ...(pluginDebugger.launch ?? {}),
       };
     }
     if (kind === "go") {

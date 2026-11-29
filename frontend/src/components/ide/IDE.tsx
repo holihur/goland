@@ -20,6 +20,8 @@ import { useEditorViewState } from "@/lib/useEditorViewState";
 import { useFileURL } from "@/lib/useFileURL";
 import { useFileAssociations } from "@/lib/useFileAssociations";
 import { useRestoreTabs } from "@/lib/useRestoreTabs";
+import { useFileRename } from "@/lib/useFileRename";
+import { loadEditorTab } from "@/lib/editorTabs";
 import { useBreakpoints } from "@/lib/useBreakpoints";
 import { usePluginContributions } from "@/lib/usePluginContributions";
 import { pluginLspSocket } from "@/lib/plugin-api";
@@ -37,7 +39,6 @@ import {
   groupOfPath,
   type SplitDirection,
 } from "@/lib/layout";
-
 export function IDE({
   user,
   workspace,
@@ -56,7 +57,6 @@ export function IDE({
   const [tabs, setTabs] = useState<Tab[]>([]);
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
-
   const {
     layout,
     compact,
@@ -87,6 +87,7 @@ export function IDE({
     moveTabToGroup,
     split,
     closeEditorGroup,
+    remapLayoutPaths,
     reset,
   } = useIdeLayout(user.id, workspace.id);
   const view = layout.sideView;
@@ -104,10 +105,15 @@ export function IDE({
   const [dockPreview, setDockPreview] = useState<"left" | "bottom" | "right" | null>(null);
   const [saving, setSaving] = useState("");
   const [diagnostics, setDiagnostics] = useState<Record<string, Diagnostic[]>>({});
-  const [cursorLine, setCursorLine] = useState(1);
-  const [cursorColumn, setCursorColumn] = useState(1);
-  const { viewStateRef, rememberCursor, rememberScroll } = useEditorViewState(activePath, setCursorLine, setCursorColumn);
-  const plugins = usePluginContributions(workspace.id, activePath, cursorLine);
+  const cursorRef = useRef({ line: 1, column: 1 });
+  const getCursorLine = useCallback(() => cursorRef.current.line, []);
+  const getCursorPosition = useCallback(() => cursorRef.current, []);
+  const { viewStateRef, rememberCursor, rememberScroll } = useEditorViewState(
+    activePath,
+    (line) => { cursorRef.current = { ...cursorRef.current, line }; },
+    (column) => { cursorRef.current = { ...cursorRef.current, column }; },
+  );
+  const plugins = usePluginContributions(workspace.id, activePath, getCursorLine);
   const { breakpoints, setBreakpoints, toggleBreakpoint } = useBreakpoints();
   const [lspClients, setLspClients] = useState<Record<string, LSPClient>>({});
   const [lspStatus, setLspStatus] = useState<Record<string, string>>({});
@@ -115,10 +121,20 @@ export function IDE({
   const [locationsDialog, setLocationsDialog] = useState<{ title: string; locations: SourceLocation[] } | null>(null);
   const lspRef = useRef<Record<string, LSPClient>>({});
   const lspErrorNotified = useRef<Set<string>>(new Set());
-
   const activeTab = tabs.find((tab) => tab.path === activePath) ?? null;
   const draftForFile = useDrafts(user.id, workspace.id, tabs, tabsRef);
   const fileAssociations = useFileAssociations(user.id);
+  const handleFileRenamed = useFileRename({
+    userId: user.id,
+    workspaceId: workspace.id,
+    tabsRef,
+    setTabs,
+    setDiagnostics,
+    setBreakpoints,
+    viewStateRef,
+    viewerFor: fileAssociations.viewerFor,
+    remapLayoutPaths,
+  });
   const restoredReady = useRestoreTabs({
     workspaceId: workspace.id,
     paths: restoredPaths,
@@ -130,14 +146,12 @@ export function IDE({
     unassignTab,
     selectTab,
   });
-
   useEffect(() => {
     return () => {
       for (const client of Object.values(lspRef.current)) client?.dispose();
       lspRef.current = {};
     };
   }, []);
-
   const pluginLanguageForPath = (path: string) => {
     const lower = path.toLowerCase();
     for (const plugin of plugins.enabled) {
@@ -149,17 +163,18 @@ export function IDE({
     }
     return null;
   };
-
   const lspTargetForPath = (path: string): { key: string; language: string; socketUrl?: string } | null => {
+    const pluginLanguage = pluginLanguageForPath(path);
+    if (pluginLanguage) {
+      return {
+        key: `plugin:${pluginLanguage.plugin.id}:${pluginLanguage.language.id}`,
+        language: pluginLanguage.language.languageId,
+        socketUrl: pluginLspSocket(workspace.id, pluginLanguage.plugin.id, pluginLanguage.language.id),
+      };
+    }
     const builtin = languageForPath(path);
     if (builtin) return { key: builtin, language: builtin };
-    const pluginLanguage = pluginLanguageForPath(path);
-    if (!pluginLanguage) return null;
-    return {
-      key: `plugin:${pluginLanguage.plugin.id}:${pluginLanguage.language.id}`,
-      language: pluginLanguage.language.languageId,
-      socketUrl: pluginLspSocket(workspace.id, pluginLanguage.plugin.id, pluginLanguage.language.id),
-    };
+    return null;
   };
 
   const lspClientForPath = (path: string): LSPClient | null => {
@@ -202,7 +217,6 @@ export function IDE({
     openOutput: () => openBottom("output"),
     onFinished: () => setGitKey((value) => value + 1),
   });
-
   const reloadReplacedFiles = useCallback(
     async (paths: string[]) => {
       if (!paths.length) return;
@@ -243,32 +257,16 @@ export function IDE({
         if (focus && group) selectTab(group, path);
         return;
       }
-      const viewer = fileAssociations.viewerFor(path);
-      if (viewer !== "code") {
-        setTabs((prev) => [
-          ...prev,
-          { path, name: path.split("/").pop() ?? path, content: "", binary: true, dirty: false, viewer },
-        ]);
-        assignTab(path);
-        return;
-      }
       try {
-        const file = await api.readFile(workspace.id, path);
-        const draft = draftForFile(path, file);
-        setTabs((prev) => [
-          ...prev,
-          {
-            path,
-            name: path.split("/").pop() ?? path,
-            content: draft.content,
-            etag: draft.etag,
-            binary: file.binary,
-            dirty: draft.dirty,
-            viewer: "code",
-          },
-        ]);
+        const tab = await loadEditorTab({
+          workspaceId: workspace.id,
+          path,
+          viewerFor: fileAssociations.viewerFor,
+          draftForFile,
+        });
+        setTabs((prev) => [...prev, tab]);
         assignTab(path);
-        setDiagnostics((current) => ({ ...current, [path]: [] }));
+        if (tab.viewer === "code") setDiagnostics((current) => ({ ...current, [path]: [] }));
       } catch (err) {
         toast.error(err instanceof ApiError ? err.message : "Could not open file");
       }
@@ -377,8 +375,7 @@ export function IDE({
     workspaceId: workspace.id,
     userId: user.id,
     activeTab,
-    cursorLine,
-    cursorColumn,
+    getCursor: getCursorPosition,
     diagnostics,
     tabsRef,
     setTabs,
@@ -417,15 +414,13 @@ export function IDE({
       showSideView(next);
     }
   };
-
   const selectTabByPath = (path: string) => {
     const group = groupOfPath(layout, path);
     if (group) selectTab(group, path);
   };
-
   const paletteActions = buildPaletteActions({
     activePath,
-    cursorLine,
+    getCursorLine,
     layout,
     tabs,
     compact,
@@ -454,7 +449,6 @@ export function IDE({
     reset,
     pluginActions: plugins.pluginPaletteActions,
   });
-
   const commandSystem = useCommandSystem({
     userId: user.id,
     actions: paletteActions,
@@ -463,10 +457,9 @@ export function IDE({
     disabled: managersOpen,
   });
   const { commands, keybindings, shortcuts, runCommand, fullMenus, menus, menuPreferences } = commandSystem;
-
   const renderEditor = (path: string) => (
     <EditorPane
-      workspaceId={workspace.id}
+      workspace={workspace}
       path={path}
       tabs={tabs}
       diagnostics={diagnostics}
@@ -480,15 +473,17 @@ export function IDE({
       rememberCursor={rememberCursor}
       rememberScroll={rememberScroll}
       viewStateRef={viewStateRef}
+      viewerPlugins={plugins.pluginViewers}
+      onOpenFile={(next) => void openFile(next)}
     />
   );
-
   const lineCount = activeTab && !activeTab.binary ? activeTab.content.split("\n").length : 0;
   const problems = Object.values(diagnostics).reduce((count, items) => count + items.length, 0);
   const sidebarContent = (
     <SidebarContent
       view={view}
       workspace={workspace}
+      userId={user.id}
       activePath={activePath}
       activeTab={activeTab}
       treeKey={treeKey}
@@ -498,7 +493,9 @@ export function IDE({
       breakpoints={breakpoints}
       setBreakpoints={setBreakpoints}
       plugins={plugins}
+      isAdmin={user.role === "admin"}
       openFile={openFile}
+      onFileRenamed={handleFileRenamed}
       openLocation={openLocation}
       reloadReplacedFiles={reloadReplacedFiles}
       refreshTree={refreshTree}
@@ -506,7 +503,6 @@ export function IDE({
       showSideView={showSideView}
     />
   );
-
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-full flex-col overflow-hidden bg-background">
@@ -514,9 +510,11 @@ export function IDE({
           workspace={workspace}
           user={user}
           tasks={tasks}
+          pluginRuns={plugins.pluginRuns}
           onExit={onExit}
           onOpenPalette={() => setPaletteOpen(true)}
           onRunTask={runTask}
+          onRunPlugin={plugins.runPluginTarget}
           onOpenTerminal={() => openBottom("terminal")}
           onShowDebug={() => showSideView("debug")}
           onShowSettings={() => showSideView("settings")}
@@ -564,7 +562,6 @@ export function IDE({
               setDockPreview(null);
             }}
           />
-
           {dockDrag && <DockOverlay preview={dockPreview} />}
 
           {sidebarOpen && !sidebarBottom && (
@@ -647,7 +644,6 @@ export function IDE({
                 />
               )}
             </div>
-
             {terminalOpen && (
               <>
                 {!layout.bottomMaximized && !compact && (
@@ -730,7 +726,10 @@ export function IDE({
           plugins={plugins.enabled}
           status={plugins.status}
           pluginErrors={plugins.pluginErrors}
+          problems={problems}
           onRun={(plugin, command) => plugins.runPluginCommand(plugin, command)}
+          onShowGit={() => showSideView("git")}
+          onShowProblems={() => { setBottomView("output"); setBottomOpen(true); }}
         />
       </div>
       <ReferencesDialog
@@ -774,6 +773,7 @@ export function IDE({
           <ManagerDialog
             open
             onOpenChange={setManagersOpen}
+            userId={user.id}
             commands={commands}
             bindings={keybindings.bindings}
             defaults={keybindings.defaults}

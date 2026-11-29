@@ -9,6 +9,7 @@ import { KeybindingManager } from "./KeybindingManager";
 import { MenuManager } from "./MenuManager";
 import { FileAssociationManager } from "./FileAssociationManager";
 import type { FileAssociationOverrides, ViewerKind } from "@/lib/fileAssociations";
+import { useHiddenFiles } from "@/lib/useHiddenFiles";
 
 type ManagerTab = "commands" | "keybindings" | "menus" | "files";
 
@@ -16,12 +17,13 @@ const TABS: Array<{ id: ManagerTab; label: string; icon: typeof Terminal; descri
   { id: "commands", label: "Commands", icon: Terminal, description: "Browse and run every command" },
   { id: "keybindings", label: "Keybindings", icon: Keyboard, description: "Assign and resolve shortcuts" },
   { id: "menus", label: "Menus", icon: Menu, description: "Organize menu entries" },
-  { id: "files", label: "Files", icon: Files, description: "Choose viewers for file types" },
+  { id: "files", label: "Files", icon: Files, description: "Viewers and hidden-file patterns" },
 ];
 
 export function ManagerDialog({
   open,
   onOpenChange,
+  userId,
   commands,
   bindings,
   defaults,
@@ -43,6 +45,7 @@ export function ManagerDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  userId: string;
   commands: CommandDescriptor[];
   bindings: Record<string, string>;
   defaults: Record<string, string>;
@@ -63,6 +66,7 @@ export function ManagerDialog({
   onResetMenus: () => void;
 }) {
   const [tab, setTab] = useState<ManagerTab>("commands");
+  const hiddenFiles = useHiddenFiles(userId);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -147,6 +151,10 @@ export function ManagerDialog({
                 onSet={onSetFileAssociation}
                 onRemove={onRemoveFileAssociation}
                 onReset={onResetFileAssociations}
+                hiddenPatterns={hiddenFiles.patterns}
+                onAddHiddenPattern={hiddenFiles.addPattern}
+                onRemoveHiddenPattern={hiddenFiles.removePattern}
+                onResetHiddenPatterns={hiddenFiles.resetPatterns}
               />
             )}
           </main>

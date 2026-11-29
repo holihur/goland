@@ -46,6 +46,17 @@ export function useTaskRunner({
     outputRef.current.scrollTop = outputRef.current.scrollHeight;
   }, [output, bottomView]);
 
+  useEffect(() => {
+    const onPluginRun = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: string; reset?: boolean }>).detail;
+      if (!detail?.text) return;
+      openOutput();
+      setOutput((current) => (detail.reset ? detail.text ?? "" : current + (detail.text ?? "")));
+    };
+    window.addEventListener("goland:plugin-run-output", onPluginRun);
+    return () => window.removeEventListener("goland:plugin-run-output", onPluginRun);
+  }, [openOutput]);
+
   const stopTask = useCallback(() => {
     const socket = taskSocketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {

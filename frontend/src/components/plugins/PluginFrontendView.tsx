@@ -144,6 +144,12 @@ export function PluginFrontendView({
     let cancelled = false;
     const host = hostRef.current;
     if (!host) return;
+    const uiApiVersion = plugin.manifest?.uiApiVersion ?? 1;
+    if (uiApiVersion > 1) {
+      setLoading(false);
+      setError(`This plugin requires UI API v${uiApiVersion}; this host supports v1.`);
+      return;
+    }
     setLoading(true);
     setError("");
     setLocalStatus(null);
@@ -173,7 +179,7 @@ export function PluginFrontendView({
       elementRef.current = null;
       host.replaceChildren();
     };
-  }, [frontend.entry, frontend.id, plugin.id, reloadKey, workspace.id]);
+  }, [frontend.entry, frontend.id, plugin.id, plugin.manifest?.uiApiVersion, reloadKey, workspace.id]);
 
   useEffect(() => {
     if (elementRef.current) elementRef.current.api = api;

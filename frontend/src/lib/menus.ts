@@ -59,6 +59,7 @@ const BUILTIN_MENUS: Array<{ id: string; label: string; items: Array<[string, st
       ["show-search", "Panels"],
       ["show-outline", "Panels"],
       ["show-git", "Panels"],
+      ["show-plugins", "Panels"],
       ["toggle-sidebar", "Layout"],
       ["toggle-sidebar-position", "Layout"],
       ["toggle-sidebar-bottom", "Layout"],
@@ -178,23 +179,28 @@ function normalizeSeparators(items: MenuItemDefinition[]): MenuItemDefinition[] 
   return result;
 }
 
+export function normalizeMenuPreferences(raw: unknown): MenuPreferences {
+  if (!raw || typeof raw !== "object") return { hidden: [], order: {} };
+  const parsed = raw as Partial<MenuPreferences>;
+  return {
+    hidden: Array.isArray(parsed.hidden) ? parsed.hidden.filter((item): item is string => typeof item === "string") : [],
+    order:
+      parsed.order && typeof parsed.order === "object"
+        ? Object.fromEntries(
+            Object.entries(parsed.order).map(([menuId, value]) => [
+              menuId,
+              Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [],
+            ]),
+          )
+        : {},
+  };
+}
+
 export function loadMenuPreferences(userId: string): MenuPreferences {
   try {
     const raw = localStorage.getItem(`${MENU_PREFERENCES_PREFIX}${userId}`);
     if (!raw) return { hidden: [], order: {} };
-    const parsed = JSON.parse(raw) as Partial<MenuPreferences>;
-    return {
-      hidden: Array.isArray(parsed.hidden) ? parsed.hidden.filter((item): item is string => typeof item === "string") : [],
-      order:
-        parsed.order && typeof parsed.order === "object"
-          ? Object.fromEntries(
-              Object.entries(parsed.order).map(([menuId, value]) => [
-                menuId,
-                Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [],
-              ]),
-            )
-          : {},
-    };
+    return normalizeMenuPreferences(JSON.parse(raw) as unknown);
   } catch {
     return { hidden: [], order: {} };
   }

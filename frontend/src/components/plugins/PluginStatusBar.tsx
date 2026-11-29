@@ -1,4 +1,5 @@
 import { Puzzle } from "lucide-react";
+import { pluginIcon } from "@/lib/plugin-icons";
 import type { WorkspacePlugin } from "@/lib/plugin-types";
 import type { PluginStatusState } from "@/lib/usePlugins";
 
@@ -15,16 +16,20 @@ export function PluginStatusBar({
 }) {
   return (
     <>
-      {Object.entries(errors).map(([pluginId, message]) => (
-        <span
-          key={`error:${pluginId}`}
-          title={message}
-          role="status"
-          className="flex items-center gap-1 text-red-300"
-        >
-          <Puzzle className="h-3 w-3" /> {pluginId}: error
-        </span>
-      ))}
+      {Object.entries(errors).map(([pluginId, message]) => {
+        const plugin = plugins.find((item) => item.id === pluginId);
+        return (
+          <span
+            key={`error:${pluginId}`}
+            title={`${plugin?.name ?? pluginId}: ${message}`}
+            role="status"
+            className="hidden max-w-[170px] shrink-0 items-center gap-1 rounded px-1 py-0.5 text-red-300 hover:bg-red-500/10 sm:flex"
+          >
+            <Puzzle className="h-3 w-3 shrink-0" />
+            <span className="truncate">{plugin?.name ?? pluginId}: error</span>
+          </span>
+        );
+      })}
       {plugins.flatMap((plugin) =>
         (plugin.manifest?.contributes.status ?? []).map((item) => {
           const state = status[`${plugin.id}:${item.id}`];
@@ -32,11 +37,12 @@ export function PluginStatusBar({
             <button
               key={`${plugin.id}:${item.id}`}
               type="button"
-              title={state?.tooltip ?? item.tooltip}
-              className="hidden items-center gap-1 hover:text-foreground sm:flex"
+              title={state?.tooltip ?? item.tooltip ?? `${plugin.name}: ${state?.text ?? item.text}`}
+              className="hidden max-w-[170px] shrink-0 items-center gap-1 rounded px-1 py-0.5 hover:bg-accent hover:text-foreground sm:flex"
               onClick={() => (item.command ? onRun(plugin, item.command) : undefined)}
             >
-              <Puzzle className="h-3 w-3" /> {state?.text ?? item.text}
+              <span className="shrink-0">{pluginIcon(plugin.manifest?.icon, "h-3 w-3")}</span>
+              <span className="truncate">{state?.text ?? item.text}</span>
             </button>
           );
         }),

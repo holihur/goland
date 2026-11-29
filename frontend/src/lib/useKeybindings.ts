@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { loadUserPreferences, updateUserPreference } from "./preferences";
 import {
   bindingConflicts,
   loadKeybindingOverrides,
@@ -15,14 +16,27 @@ export function useKeybindings(
   pluginBindings: PluginKeybindingContribution[],
 ) {
   const [overrides, setOverrides] = useState<Record<string, string>>(() => loadKeybindingOverrides(userId));
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    let alive = true;
     setOverrides(loadKeybindingOverrides(userId));
+    setHydrated(false);
+    void loadUserPreferences(userId).then((data) => {
+      if (!alive) return;
+      setOverrides(normalizeOverrides(data.keybindings));
+      setHydrated(true);
+    });
+    return () => { alive = false; };
   }, [userId]);
 
   useEffect(() => {
     saveKeybindingOverrides(userId, overrides);
   }, [overrides, userId]);
+
+  useEffect(() => {
+    if (hydrated) updateUserPreference(userId, "keybindings", overrides);
+  }, [hydrated, overrides, userId]);
 
   const bindings = useMemo(
     () => resolveKeybindings(commands, pluginBindings, overrides),
@@ -52,4 +66,11 @@ export function useKeybindings(
   const resetAll = useCallback(() => setOverrides({}), []);
 
   return { bindings, defaults, overrides, conflicts, setBinding, resetBinding, resetAll };
+}
+
+function normalizeOverrides(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
 }

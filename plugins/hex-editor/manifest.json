@@ -1,0 +1,22 @@
+{
+  "apiVersion": 1,
+  "id": "hex-editor",
+  "name": "Hex Editor",
+  "version": "1.0.1",
+  "description": "Virtualized hexadecimal viewer and byte editor with undo, redo and optimistic save.",
+  "executable": "",
+  "contributes": {
+    "viewers": [
+      {
+        "id": "hex-editor.viewer",
+        "title": "Hex editor",
+        "icon": "table",
+        "kind": "hex",
+        "entry": "web/app.js",
+        "description": "Inspect and edit binary files byte by byte."
+      }
+    ]
+  },
+  "icon": "table",
+  "uiApiVersion": 1
+}

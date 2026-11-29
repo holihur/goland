@@ -12,15 +12,15 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 )
 
-// APIVersion is the manifest/protocol version understood by this server.
-const APIVersion = 1
-
-// ManifestFileName is the required file at the root of an installed package.
-const ManifestFileName = "manifest.json"
+// APIVersion is the manifest/protocol version; UIApiVersion is the frontend contract.
+const (
+	APIVersion       = 1
+	UIApiVersion     = 1
+	ManifestFileName = "manifest.json"
+)
 
 const (
 	MaxManifestBytes = 256 << 10
@@ -48,15 +48,16 @@ var (
 
 // Manifest is the declarative description of a plugin package.
 type Manifest struct {
-	APIVersion  int           `json:"apiVersion"`
-	ID          string        `json:"id"`
-	Name        string        `json:"name"`
-	Version     string        `json:"version"`
-	Description string        `json:"description,omitempty"`
-	Homepage    string        `json:"homepage,omitempty"`
-	Icon        string        `json:"icon,omitempty"`
-	Executable  string        `json:"executable"`
-	Contributes Contributions `json:"contributes"`
+	APIVersion   int           `json:"apiVersion"`
+	ID           string        `json:"id"`
+	Name         string        `json:"name"`
+	Version      string        `json:"version"`
+	Description  string        `json:"description,omitempty"`
+	Homepage     string        `json:"homepage,omitempty"`
+	Icon         string        `json:"icon,omitempty"`
+	UIApiVersion int           `json:"uiApiVersion,omitempty"`
+	Executable   string        `json:"executable"`
+	Contributes  Contributions `json:"contributes"`
 }
 
 // Contributions lists every extension point exposed by a plugin.
@@ -72,6 +73,9 @@ type Contributions struct {
 	Languages     []Language     `json:"languages,omitempty"`
 	Debuggers     []Debugger     `json:"debuggers,omitempty"`
 	Frontends     []Frontend     `json:"frontends,omitempty"`
+	Viewers       []Viewer       `json:"viewers,omitempty"`
+	SourceControl *SourceControl `json:"sourceControl,omitempty"`
+	Runs          []RunTarget    `json:"runs,omitempty"`
 }
 
 // Command is an executable action contributed to the command palette.
@@ -199,9 +203,10 @@ type Server struct {
 
 // Debugger registers a plugin-provided DAP adapter kind.
 type Debugger struct {
-	Kind   string `json:"kind"`
-	Label  string `json:"label"`
-	Server Server `json:"server"`
+	Kind   string         `json:"kind"`
+	Label  string         `json:"label"`
+	Server Server         `json:"server"`
+	Launch map[string]any `json:"launch,omitempty"`
 }
 
 // Frontend is an ES module panel shipped with the plugin package. The module
@@ -302,8 +307,11 @@ func Validate(m *Manifest) error {
 	if m.Icon != "" && (!idPattern.MatchString(m.Icon) || len(m.Icon) > 40) {
 		return errors.New("icon must be a lowercase identifier such as container or sparkles")
 	}
-	if err := validateRelativePath(m.Executable); err != nil {
-		return fmt.Errorf("executable: %w", err)
+	if m.UIApiVersion < 0 || m.UIApiVersion > UIApiVersion {
+		return fmt.Errorf("unsupported uiApiVersion %d (host supports %d)", m.UIApiVersion, UIApiVersion)
+	}
+	if err := validatePluginExecutable(m); err != nil {
+		return err
 	}
 
 	c := &m.Contributes
@@ -561,6 +569,15 @@ func Validate(m *Manifest) error {
 		}
 		frontends[view.ID] = true
 	}
+	if err := validateViewers(m); err != nil {
+		return err
+	}
+	if err := validateSourceControl(m); err != nil {
+		return err
+	}
+	if err := validateRuns(m); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -578,8 +595,10 @@ func ValidatePackage(m *Manifest, dir string) error {
 	if err != nil || !info.IsDir() {
 		return fmt.Errorf("package dir %q is not a directory", dir)
 	}
-	if err := checkPackageFile(root, m.Executable); err != nil {
-		return fmt.Errorf("executable: %w", err)
+	if m.Executable != "" {
+		if err := checkPackageFile(root, m.Executable); err != nil {
+			return fmt.Errorf("executable: %w", err)
+		}
 	}
 	for _, lang := range m.Contributes.Languages {
 		if err := checkPackageFile(root, lang.Server.Command); err != nil {
@@ -594,6 +613,16 @@ func ValidatePackage(m *Manifest, dir string) error {
 	for _, view := range m.Contributes.Frontends {
 		if err := checkPackageFile(root, view.Entry); err != nil {
 			return fmt.Errorf("frontend %q entry: %w", view.ID, err)
+		}
+	}
+	for _, viewer := range m.Contributes.Viewers {
+		if err := checkPackageFile(root, viewer.Entry); err != nil {
+			return fmt.Errorf("viewer %q entry: %w", viewer.ID, err)
+		}
+	}
+	if sc := m.Contributes.SourceControl; sc != nil {
+		if err := checkPackageFile(root, sc.Entry); err != nil {
+			return fmt.Errorf("source control %q entry: %w", sc.ID, err)
 		}
 	}
 	return nil
@@ -646,127 +675,6 @@ func validateContributionID(pluginID, id, kind string) error {
 		return fmt.Errorf("%s id %q must start with %q", kind, id, pluginID+".")
 	}
 	return nil
-}
-
-func validateServer(owner string, server *Server) error {
-	if err := validateRelativePath(server.Command); err != nil {
-		return fmt.Errorf("%s server command: %w", owner, err)
-	}
-	switch server.Transport {
-	case "", "stdio":
-	case "tcp":
-		return fmt.Errorf("%s server transport tcp is not supported (use stdio)", owner)
-	default:
-		return fmt.Errorf("%s server transport %q is unsupported", owner, server.Transport)
-	}
-	for _, arg := range server.Args {
-		if strings.ContainsRune(arg, '\x00') {
-			return fmt.Errorf("%s server arg contains a NUL byte", owner)
-		}
-	}
-	return nil
-}
-
-func validateFields(owner string, fields []Field) error {
-	if len(fields) > MaxFields {
-		return fmt.Errorf("%s has too many fields (max %d)", owner, MaxFields)
-	}
-	seen := make(map[string]bool, len(fields))
-	for i := range fields {
-		f := &fields[i]
-		if !fieldPattern.MatchString(f.Key) {
-			return fmt.Errorf("%s field key %q is invalid", owner, f.Key)
-		}
-		if seen[f.Key] {
-			return fmt.Errorf("%s duplicate field key %q", owner, f.Key)
-		}
-		seen[f.Key] = true
-		if strings.TrimSpace(f.Label) == "" || len(f.Label) > 120 {
-			return fmt.Errorf("%s field %q label is required", owner, f.Key)
-		}
-		switch f.Type {
-		case "text", "textarea", "boolean", "number", "select":
-		default:
-			return fmt.Errorf("%s field %q has unsupported type %q", owner, f.Key, f.Type)
-		}
-		if f.Type == "select" {
-			if len(f.Options) == 0 || len(f.Options) > MaxOptions {
-				return fmt.Errorf("%s field %q must declare 1-%d options", owner, f.Key, MaxOptions)
-			}
-			for _, opt := range f.Options {
-				if strings.TrimSpace(opt.Label) == "" || opt.Value == "" {
-					return fmt.Errorf("%s field %q has an invalid option", owner, f.Key)
-				}
-			}
-		} else if len(f.Options) > 0 {
-			return fmt.Errorf("%s field %q options are only valid for select fields", owner, f.Key)
-		}
-		if f.Min != nil && f.Max != nil && *f.Min > *f.Max {
-			return fmt.Errorf("%s field %q min must be <= max", owner, f.Key)
-		}
-		if f.Type == "number" && (f.Min != nil || f.Max != nil) && f.Default != nil {
-			num, ok := toFloat(f.Default)
-			if !ok {
-				return fmt.Errorf("%s field %q default must be numeric", owner, f.Key)
-			}
-			if f.Min != nil && num < *f.Min || f.Max != nil && num > *f.Max {
-				return fmt.Errorf("%s field %q default is out of range", owner, f.Key)
-			}
-		}
-		if f.Default != nil {
-			if err := validateDefault(owner, f); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func validateDefault(owner string, f *Field) error {
-	switch f.Type {
-	case "text", "textarea", "select":
-		value, ok := f.Default.(string)
-		if !ok {
-			return fmt.Errorf("%s field %q default must be a string", owner, f.Key)
-		}
-		if f.Type == "select" {
-			valid := false
-			for _, opt := range f.Options {
-				if opt.Value == value {
-					valid = true
-					break
-				}
-			}
-			if !valid {
-				return fmt.Errorf("%s field %q default is not one of its options", owner, f.Key)
-			}
-		}
-	case "boolean":
-		if _, ok := f.Default.(bool); !ok {
-			return fmt.Errorf("%s field %q default must be a boolean", owner, f.Key)
-		}
-	case "number":
-		if _, ok := toFloat(f.Default); !ok {
-			return fmt.Errorf("%s field %q default must be numeric", owner, f.Key)
-		}
-	}
-	return nil
-}
-
-func toFloat(value any) (float64, bool) {
-	switch number := value.(type) {
-	case float64:
-		return number, true
-	case int:
-		return float64(number), true
-	case int64:
-		return float64(number), true
-	case json.Number:
-		parsed, err := strconv.ParseFloat(string(number), 64)
-		return parsed, err == nil
-	default:
-		return 0, false
-	}
 }
 
 // ConfigDefaults returns default values derived from all settings views.

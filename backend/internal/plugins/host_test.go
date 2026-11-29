@@ -398,3 +398,21 @@ func TestHostConcurrentCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestManagerFailureBackoffAndReset(t *testing.T) {
+	manager := NewHostManager(nil)
+	spec := withHelperEnv(t, helperSpec(t, ""), "fail-init")
+	if _, err := manager.Ensure(context.Background(), spec); err == nil {
+		t.Fatal("expected failed host start")
+	}
+	if failure := manager.Failure("ws1", "helper.plugin"); failure == "" {
+		t.Fatal("failure reason not retained")
+	}
+	if _, err := manager.Ensure(context.Background(), spec); err == nil || !strings.Contains(err.Error(), "backoff") {
+		t.Fatalf("expected restart backoff, got %v", err)
+	}
+	manager.Stop("ws1", "helper.plugin")
+	if failure := manager.Failure("ws1", "helper.plugin"); failure != "" {
+		t.Fatalf("failure not cleared: %q", failure)
+	}
+}

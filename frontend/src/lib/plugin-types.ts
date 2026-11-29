@@ -93,6 +93,7 @@ export interface PluginDebugger {
   kind: string;
   label: string;
   server: { command: string; args?: string[]; transport?: string };
+  launch?: Record<string, unknown>;
 }
 
 export interface PluginFrontend {
@@ -101,6 +102,33 @@ export interface PluginFrontend {
   icon?: string;
   entry: string;
   description?: string;
+}
+
+export interface PluginViewer {
+  id: string;
+  title: string;
+  icon?: string;
+  entry: string;
+  description?: string;
+  kind: "image" | "pdf" | "hex";
+  extensions?: string[];
+}
+
+export interface PluginSourceControl {
+  id: string;
+  title: string;
+  icon?: string;
+  entry: string;
+  description?: string;
+}
+
+export interface PluginRun {
+  id: string;
+  label: string;
+  description?: string;
+  command: string;
+  inputs?: Record<string, unknown>;
+  group?: string;
 }
 
 export interface PluginContributions {
@@ -120,6 +148,9 @@ export interface PluginContributions {
   languages?: PluginLanguage[];
   debuggers?: PluginDebugger[];
   frontends?: PluginFrontend[];
+  viewers?: PluginViewer[];
+  sourceControl?: PluginSourceControl;
+  runs?: PluginRun[];
 }
 
 export interface PluginManifest {
@@ -130,7 +161,8 @@ export interface PluginManifest {
   description?: string;
   homepage?: string;
   icon?: string;
-  executable: string;
+  uiApiVersion?: number;
+  executable?: string;
   contributes: PluginContributions;
 }
 

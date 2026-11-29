@@ -94,6 +94,7 @@ func TestValidateManifestFields(t *testing.T) {
 		"long id":        func(m *Manifest) { m.ID = "a." + strings.Repeat("b", 64) },
 		"empty name":     func(m *Manifest) { m.Name = " " },
 		"invalid semver": func(m *Manifest) { m.Version = "1.0" },
+		"ui api version": func(m *Manifest) { m.UIApiVersion = UIApiVersion + 1 },
 		"absolute executable": func(m *Manifest) {
 			m.Executable = "/bin/sh"
 		},

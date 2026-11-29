@@ -97,9 +97,12 @@ Plugin errors follow the manifest `failure` policy (`open` skips, `closed` block
 
 ### Frontend modules
 
-Plugins may declare `contributes.frontends` entries whose `entry` is a `.js`/`.mjs` ES module.
-The host imports the module with native `import()`, expects a default-exported custom element
-class, defines it, and mounts it in the sidebar after setting an `api` property. The API exposes
+Plugins may declare `contributes.frontends`, `contributes.viewers` or a
+`contributes.sourceControl` entry whose `entry` is a `.js`/`.mjs` ES module. The host imports
+the module with native `import()`, expects a default-exported custom element class, defines it,
+and mounts it with an `api` property. Viewers receive the file path/name, an authenticated raw
+URL, binary read/write helpers and notifications; source control panels receive workspace
+metadata, file-open and workspace-refresh callbacks. The API exposes
 workspace metadata, theme/language, command execution, cancellation, notifications, file opening
 and a `configure()` action that opens the plugin settings panel. Plugins should use Shadow DOM
 for style isolation. This is native page code, not an iframe; only administrator-installed
@@ -144,15 +147,26 @@ palette commands and editor actions. `PluginPanel`, `PluginSettingsSection` and
 `PluginStatusBar` render only predefined field types (text, textarea, number, boolean,
 select) from the manifest. `LSPClient` and `DAPClient` accept a plugin-provided websocket
 URL, so plugin languages and debugger kinds reuse the existing diagnostics, completion,
-breakpoint, stack and variable code.
+breakpoint, stack and variable code. Plugin languages take precedence over built-in Go/TS
+fallbacks when an enabled plugin matches the extension. Plugin DAP `launch` maps extend the
+generic launch configuration (for example Delve's `mode` and `buildFlags`).
+
+`contributes.runs` registers named run targets. The Run menu and command palette dispatch
+them through the owning plugin command with static inputs and the active file path, while the
+Output panel receives a start/finish transcript. Stateful plugin consoles remain the place for
+interactive or streaming work.
 
 ### File associations and viewers
 
 `fileAssociations.ts` resolves a path through user overrides (`.svg`, `Dockerfile`, …),
-then falls back to built-in image/PDF extension groups and finally the code editor. The
-Command Center exposes a Files tab for adding, changing and removing rules; preferences are
-stored per user. Image and PDF files are opened as lightweight tabs without loading their
-bytes through the text API. `GET /api/workspaces/{id}/raw?path=…` streams the file with
+then falls back to image/PDF/hex extension groups and finally the code editor. The Command
+Center exposes a Files tab for adding, changing and removing rules and hidden-file glob
+patterns; preferences are stored per user in the backend preference store with localStorage
+fallback. Image/PDF/hex tabs are opened as lightweight tabs without loading bytes through the
+text API. Viewer plugins contribute `contributes.viewers` entries with `kind` (`image`, `pdf`
+or `hex`) and optional extensions; the host renders the matching Web Component full-bleed.
+Binary files use `GET/PUT /api/workspaces/{id}/binary` with ETag conflict checks for editing.
+`GET /api/workspaces/{id}/raw?path=…` streams read-only files with
 workspace isolation and range support; PDF responses allow same-origin framing while all other
 responses retain the normal deny-by-default CSP.
 

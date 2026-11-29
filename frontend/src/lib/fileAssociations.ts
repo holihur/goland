@@ -1,4 +1,4 @@
-export type ViewerKind = "code" | "image" | "pdf";
+export type ViewerKind = "code" | "image" | "pdf" | "hex";
 
 export interface FileAssociationOverrides {
   [target: string]: ViewerKind;
@@ -10,8 +10,14 @@ export const IMAGE_EXTENSIONS = [
 
 export const PDF_EXTENSIONS = [".pdf"];
 
+export const HEX_EXTENSIONS = [
+  ".bin", ".dat", ".class", ".o", ".so", ".a", ".wasm", ".exe", ".dll", ".dylib",
+  ".zip", ".gz", ".bz2", ".xz", ".7z", ".jar", ".woff", ".woff2", ".ttf", ".otf",
+];
+
 const IMAGE_SET = new Set(IMAGE_EXTENSIONS);
 const PDF_SET = new Set(PDF_EXTENSIONS);
+const HEX_SET = new Set(HEX_EXTENSIONS);
 const STORAGE_PREFIX = "goland.fileAssociations.";
 
 export function associationTarget(path: string): string {
@@ -30,6 +36,7 @@ export function normalizeAssociationTarget(value: string): string | null {
 export function defaultViewerForPath(path: string): ViewerKind {
   const target = associationTarget(path);
   if (PDF_SET.has(target)) return "pdf";
+  if (HEX_SET.has(target)) return "hex";
   if (IMAGE_SET.has(target)) return "image";
   return "code";
 }
@@ -39,22 +46,31 @@ export function viewerForPath(path: string, overrides: FileAssociationOverrides)
 }
 
 export function viewerLabel(viewer: ViewerKind): string {
-  return viewer === "image" ? "Image viewer" : viewer === "pdf" ? "PDF viewer" : "Code editor";
+  return viewer === "image"
+    ? "Image viewer"
+    : viewer === "pdf"
+      ? "PDF viewer"
+      : viewer === "hex"
+        ? "Hex editor"
+        : "Code editor";
+}
+
+export function normalizeFileAssociations(raw: unknown): FileAssociationOverrides {
+  if (!raw || typeof raw !== "object") return {};
+  const result: FileAssociationOverrides = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const target = normalizeAssociationTarget(key);
+    if (!target || (value !== "code" && value !== "image" && value !== "pdf" && value !== "hex")) continue;
+    result[target] = value;
+  }
+  return result;
 }
 
 export function loadFileAssociations(userId: string): FileAssociationOverrides {
   try {
     const raw = localStorage.getItem(`${STORAGE_PREFIX}${userId}`);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object") return {};
-    const result: FileAssociationOverrides = {};
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      const target = normalizeAssociationTarget(key);
-      if (!target || (value !== "code" && value !== "image" && value !== "pdf")) continue;
-      result[target] = value;
-    }
-    return result;
+    return normalizeFileAssociations(JSON.parse(raw) as unknown);
   } catch {
     return {};
   }

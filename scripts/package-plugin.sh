@@ -17,7 +17,10 @@ if [ ! -f "$dir/manifest.json" ]; then
 fi
 
 if command -v zip >/dev/null 2>&1; then
-  (cd "$dir" && zip -qr "$out" manifest.json bin web 2>/dev/null || zip -qr "$out" manifest.json bin)
+  entries=(manifest.json)
+  [ -d "$dir/bin" ] && entries+=(bin)
+  [ -d "$dir/web" ] && entries+=(web)
+  (cd "$dir" && zip -qr "$out" "${entries[@]}")
 else
   python3 - "$dir" "$out" <<'PY'
 import os

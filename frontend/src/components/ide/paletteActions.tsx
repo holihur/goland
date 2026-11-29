@@ -30,7 +30,7 @@ const SOURCE = "Goland";
 
 export function buildPaletteActions({
   activePath,
-  cursorLine,
+  getCursorLine,
   layout,
   tabs,
   compact,
@@ -60,7 +60,7 @@ export function buildPaletteActions({
   pluginActions,
 }: {
   activePath: string;
-  cursorLine: number;
+  getCursorLine: () => number;
   layout: LayoutState;
   tabs: EditorTab[];
   compact: boolean;
@@ -71,7 +71,7 @@ export function buildPaletteActions({
   setSidebarPosition: (position: "left" | "bottom" | "right") => void;
   toggleBottom: () => void;
   openBottom: (view: "tests") => void;
-  showSideView: (view: "outline" | "explorer" | "git" | "debug" | "search") => void;
+  showSideView: (view: "outline" | "explorer" | "git" | "debug" | "search" | "plugins") => void;
   openPalette: () => void;
   openManagers: () => void;
   openSettings: () => void;
@@ -218,6 +218,16 @@ export function buildPaletteActions({
       run: () => showSideView("git"),
     },
     {
+      id: "show-plugins",
+      label: "Show plugins",
+      description: "Open the plugin management panel.",
+      category: "Navigation",
+      source: SOURCE,
+      defaultKey: "Mod+Shift+X",
+      icon: <Puzzle className="h-3.5 w-3.5" />,
+      run: () => showSideView("plugins"),
+    },
+    {
       id: "show-debug",
       label: "Start debugging",
       description: "Open the run and debug panel.",
@@ -285,7 +295,7 @@ export function buildPaletteActions({
       source: SOURCE,
       defaultKey: "F9",
       icon: <Bug className="h-3.5 w-3.5" />,
-      run: () => activePath && toggleBreakpoint(activePath, cursorLine),
+      run: () => activePath && toggleBreakpoint(activePath, getCursorLine()),
     },
     {
       id: "split-right",

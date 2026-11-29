@@ -22,6 +22,9 @@ type workspacePluginView struct {
 func (s *Server) pluginHealth(workspaceID, pluginID string) (string, string) {
 	host, healthy := s.pluginHosts.Get(workspaceID, pluginID)
 	if host == nil {
+		if failure := s.pluginHosts.Failure(workspaceID, pluginID); failure != "" {
+			return "error", failure
+		}
 		return "stopped", ""
 	}
 	if healthy {
@@ -62,6 +65,9 @@ func (s *Server) listWorkspacePlugins(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		view.Health, view.LastError = s.pluginHealth(ws.ID.Hex(), rec.PluginID)
+		if view.Enabled && view.Manifest != nil && view.Manifest.Executable == "" {
+			view.Health, view.LastError = "running", ""
+		}
 		views = append(views, view)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"plugins": views})
@@ -123,13 +129,15 @@ func (s *Server) updateWorkspacePlugin(w http.ResponseWriter, r *http.Request) {
 			s.pluginHosts.Stop(ws.ID.Hex(), rec.PluginID)
 			s.stopPluginWorkers(ws.ID.Hex(), rec.PluginID)
 		}
-		if _, err := s.ensurePluginHost(r.Context(), ws, rec, state); err != nil {
-			s.log.Warn("plugin start failed", "plugin", rec.PluginID, "workspace", ws.ID.Hex(), "err", err)
-			// Roll the enablement back so a broken package cannot stay enabled.
-			state.Enabled = false
-			_ = s.store.UpsertWorkspacePlugin(r.Context(), state)
-			writeError(w, http.StatusBadGateway, "plugin_start_failed", err.Error())
-			return
+		if manifest.Executable != "" {
+			if _, err := s.ensurePluginHost(r.Context(), ws, rec, state); err != nil {
+				s.log.Warn("plugin start failed", "plugin", rec.PluginID, "workspace", ws.ID.Hex(), "err", err)
+				// Roll the enablement back so a broken package cannot stay enabled.
+				state.Enabled = false
+				_ = s.store.UpsertWorkspacePlugin(r.Context(), state)
+				writeError(w, http.StatusBadGateway, "plugin_start_failed", err.Error())
+				return
+			}
 		}
 	} else {
 		s.pluginHosts.Stop(ws.ID.Hex(), rec.PluginID)
@@ -145,6 +153,9 @@ func (s *Server) updateWorkspacePlugin(w http.ResponseWriter, r *http.Request) {
 		Defaults: manifest.ConfigDefaults(),
 	}
 	view.Health, view.LastError = s.pluginHealth(ws.ID.Hex(), rec.PluginID)
+	if view.Enabled && manifest.Executable == "" {
+		view.Health, view.LastError = "running", ""
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"plugin": view})
 }
 

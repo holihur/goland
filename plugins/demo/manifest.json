@@ -148,5 +148,6 @@
       }
     ]
   },
-  "icon": "sparkles"
+  "icon": "sparkles",
+  "uiApiVersion": 1
 }

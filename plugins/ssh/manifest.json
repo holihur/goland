@@ -107,5 +107,6 @@
       }
     ]
   },
-  "icon": "terminal"
+  "icon": "terminal",
+  "uiApiVersion": 1
 }

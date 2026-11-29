@@ -1,0 +1,25 @@
+{
+  "apiVersion": 1,
+  "id": "pdf-editor",
+  "name": "PDF Editor",
+  "version": "1.0.1",
+  "description": "Same-origin PDF viewer with persistent page bookmarks and quick page navigation.",
+  "executable": "",
+  "contributes": {
+    "viewers": [
+      {
+        "id": "pdf-editor.viewer",
+        "title": "PDF editor",
+        "icon": "file",
+        "kind": "pdf",
+        "entry": "web/app.js",
+        "extensions": [
+          ".pdf"
+        ],
+        "description": "Read PDFs, jump between pages and keep page bookmarks across reloads."
+      }
+    ]
+  },
+  "icon": "file",
+  "uiApiVersion": 1
+}

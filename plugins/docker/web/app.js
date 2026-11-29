@@ -1,4 +1,4 @@
-import { PluginConsole, icon } from "/plugin-ui.js";
+import { PluginConsole, icon } from "/plugin-ui.v1.js";
 
 const STYLES = `
   .docker-head { display: flex; align-items: center; gap: 8px; }

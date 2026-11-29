@@ -1,0 +1,35 @@
+{
+  "apiVersion": 1,
+  "id": "image-viewer",
+  "name": "Image Viewer",
+  "version": "1.0.1",
+  "description": "Zoomable image viewer plugin with fit-to-window and original-file access.",
+  "executable": "",
+  "contributes": {
+    "viewers": [
+      {
+        "id": "image-viewer.viewer",
+        "title": "Image viewer",
+        "icon": "image",
+        "kind": "image",
+        "entry": "web/app.js",
+        "extensions": [
+          ".png",
+          ".jpg",
+          ".jpeg",
+          ".gif",
+          ".webp",
+          ".bmp",
+          ".ico",
+          ".svg",
+          ".avif",
+          ".tif",
+          ".tiff"
+        ],
+        "description": "Pan, zoom and inspect images without leaving the IDE."
+      }
+    ]
+  },
+  "icon": "image",
+  "uiApiVersion": 1
+}

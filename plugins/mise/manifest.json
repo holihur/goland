@@ -1,0 +1,114 @@
+{
+  "apiVersion": 1,
+  "id": "mise",
+  "name": "mise",
+  "version": "1.0.0",
+  "description": "Run mise tasks, inspect installed tools and install dev toolchains from the IDE.",
+  "executable": "bin/mise",
+  "contributes": {
+    "commands": [
+      {
+        "id": "mise.version",
+        "title": "mise: Version"
+      },
+      {
+        "id": "mise.tasks",
+        "title": "mise: List tasks"
+      },
+      {
+        "id": "mise.tools",
+        "title": "mise: List tools"
+      },
+      {
+        "id": "mise.outdated",
+        "title": "mise: Outdated tools"
+      },
+      {
+        "id": "mise.install",
+        "title": "mise: Install tools"
+      },
+      {
+        "id": "mise.run.task",
+        "title": "mise: Run task"
+      },
+      {
+        "id": "mise.run",
+        "title": "mise: Run action"
+      }
+    ],
+    "status": [
+      {
+        "id": "mise.status",
+        "text": "mise",
+        "tooltip": "mise plugin status",
+        "command": "mise.tasks"
+      }
+    ],
+    "settings": [
+      {
+        "id": "mise.settings",
+        "title": "mise",
+        "fields": [
+          {
+            "key": "binary",
+            "type": "text",
+            "label": "mise binary",
+            "default": "mise",
+            "required": true
+          },
+          {
+            "key": "timeout",
+            "type": "number",
+            "label": "Command timeout (seconds)",
+            "default": 55,
+            "min": 5,
+            "max": 55
+          }
+        ]
+      }
+    ],
+    "frontends": [
+      {
+        "id": "mise.console",
+        "title": "mise console",
+        "icon": "package",
+        "entry": "web/app.js",
+        "description": "Run mise tasks and inspect tools."
+      }
+    ],
+    "runs": [
+      {
+        "id": "mise.tasks.run",
+        "label": "mise: List tasks",
+        "description": "Discover and list tasks in this workspace.",
+        "command": "mise.run",
+        "inputs": {
+          "action": "tasks"
+        },
+        "group": "mise"
+      },
+      {
+        "id": "mise.tools.run",
+        "label": "mise: List tools",
+        "description": "Show installed tool versions.",
+        "command": "mise.run",
+        "inputs": {
+          "action": "tools"
+        },
+        "group": "mise"
+      },
+      {
+        "id": "mise.install.run",
+        "label": "mise: Install tools",
+        "description": "Install tools declared by mise.toml.",
+        "command": "mise.run",
+        "inputs": {
+          "action": "install"
+        },
+        "group": "mise"
+      }
+    ]
+  },
+  "icon": "package",
+  "uiApiVersion": 1
+}

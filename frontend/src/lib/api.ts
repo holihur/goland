@@ -78,6 +78,29 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return payload as T;
 }
 
+async function requestBinary(path: string): Promise<{ data: ArrayBuffer; etag: string; size: number }> {
+  const response = await fetch(path, { credentials: "include", cache: "no-store" });
+  if (response.status === 401) window.dispatchEvent(new Event("goland:unauthorized"));
+  if (!response.ok) {
+    let payload: { error?: { code?: string; message?: string } } | null;
+    try {
+      payload = (await response.json()) as { error?: { code?: string; message?: string } };
+    } catch {
+      payload = null;
+    }
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? "request_failed",
+      payload?.error?.message ?? `Request failed (${response.status})`,
+    );
+  }
+  return {
+    data: await response.arrayBuffer(),
+    etag: response.headers.get("X-File-ETag") ?? "",
+    size: Number(response.headers.get("X-File-Size") ?? response.headers.get("Content-Length") ?? 0),
+  };
+}
+
 export const api = {
   login(email: string, password: string) {
     return request<{
@@ -133,6 +156,15 @@ export const api = {
   },
   me() {
     return request<{ user: User; mfaRequired: boolean; mfaSetupRequired: boolean }>("/api/auth/me");
+  },
+  preferences() {
+    return request<{ data: Record<string, unknown> }>("/api/preferences");
+  },
+  savePreferences(data: Record<string, unknown>) {
+    return request<{ ok: boolean }>("/api/preferences", {
+      method: "PUT",
+      body: JSON.stringify({ data }),
+    });
   },
   listTokens() {
     return request<{ tokens: APIToken[] }>("/api/auth/tokens");
@@ -201,6 +233,19 @@ export const api = {
   tree(workspaceId: string, path = "") {
     return request<{ entries: Entry[]; path: string }>(
       `/api/workspaces/${workspaceId}/tree${qs({ path })}`,
+    );
+  },
+  readBinary(workspaceId: string, path: string) {
+    return requestBinary(`/api/workspaces/${workspaceId}/binary${qs({ path })}`);
+  },
+  writeBinary(workspaceId: string, path: string, data: Uint8Array, etag = "") {
+    return request<{ path: string; size: number; etag: string }>(
+      `/api/workspaces/${workspaceId}/binary${qs({ path })}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream", "X-File-ETag": etag },
+        body: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
+      },
     );
   },
   readFile(workspaceId: string, path: string) {

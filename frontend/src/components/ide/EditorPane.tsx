@@ -1,15 +1,21 @@
 import { lazy, Suspense } from "react";
-import { FileCode2 } from "lucide-react";
-import { ImageViewer } from "@/components/editor/ImageViewer";
-import { PdfViewer } from "@/components/editor/PdfViewer";
-import type { Diagnostic } from "@/lib/types";
+import { Puzzle } from "lucide-react";
+import { PluginViewer } from "@/components/plugins/PluginViewer";
+import type { PluginViewerEntry } from "@/lib/usePluginContributions";
+import type { Diagnostic, Workspace } from "@/lib/types";
 import type { LSPClient, SourceLocation } from "@/lib/lsp";
 import type { EditorTab } from "./EditorGroups";
 
 const CodeEditor = lazy(() => import("@/components/editor/CodeEditor").then((module) => ({ default: module.CodeEditor })));
 
+const VIEWER_HINTS: Record<string, string> = {
+  image: "Install and enable an image viewer plugin from the Plugins panel.",
+  pdf: "Install and enable a PDF viewer plugin from the Plugins panel.",
+  hex: "Install and enable a hex editor plugin from the Plugins panel.",
+};
+
 export function EditorPane({
-  workspaceId,
+  workspace,
   path,
   tabs,
   diagnostics,
@@ -23,8 +29,10 @@ export function EditorPane({
   rememberCursor,
   rememberScroll,
   viewStateRef,
+  viewerPlugins,
+  onOpenFile,
 }: {
-  workspaceId: string;
+  workspace: Workspace;
   path: string;
   tabs: EditorTab[];
   diagnostics: Record<string, Diagnostic[]>;
@@ -38,22 +46,34 @@ export function EditorPane({
   rememberCursor: (path: string, line: number, column: number) => void;
   rememberScroll: (path: string, scrollTop: number) => void;
   viewStateRef: React.RefObject<Record<string, { line: number; scrollTop: number }>>;
+  viewerPlugins: PluginViewerEntry[];
+  onOpenFile: (path: string) => void;
 }) {
   const tab = tabs.find((item) => item.path === path);
   if (!tab) return null;
-  if (tab.viewer === "image") {
-    return <ImageViewer workspaceId={workspaceId} path={tab.path} name={tab.name} />;
-  }
-  if (tab.viewer === "pdf") {
-    return <PdfViewer workspaceId={workspaceId} path={tab.path} name={tab.name} />;
-  }
-  if (tab.binary) {
+  const viewerKind = tab.viewer && tab.viewer !== "code" ? tab.viewer : tab.binary ? "hex" : null;
+  if (viewerKind) {
+    const entry = viewerPlugins.find((item) => item.viewer.kind === viewerKind);
+    if (entry) {
+      return (
+        <PluginViewer
+          key={`${entry.plugin.id}:${entry.viewer.id}:${tab.path}`}
+          entry={entry}
+          workspace={workspace}
+          path={tab.path}
+          name={tab.name}
+          onOpenFile={onOpenFile}
+        />
+      );
+    }
     return (
-      <div className="grid h-full place-items-center">
+      <div className="grid h-full place-items-center p-6">
         <div className="max-w-sm text-center">
-          <FileCode2 className="mx-auto h-9 w-9 text-muted-foreground" />
-          <h2 className="mt-3 text-sm font-medium">Binary file</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{path} cannot be displayed in the text editor.</p>
+          <Puzzle className="mx-auto h-9 w-9 text-muted-foreground" />
+          <h2 className="mt-3 text-sm font-medium">Viewer plugin required</h2>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            {VIEWER_HINTS[viewerKind] ?? "Install a viewer plugin to open this file."}
+          </p>
         </div>
       </div>
     );

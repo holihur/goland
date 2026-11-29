@@ -1,0 +1,22 @@
+{
+  "apiVersion": 1,
+  "id": "go-lsp",
+  "name": "Go LSP",
+  "version": "1.0.0",
+  "description": "Go language support provided as a plugin through gopls.",
+  "executable": "",
+  "contributes": {
+    "languages": [
+      {
+        "id": "go-lsp.go",
+        "extensions": [".go"],
+        "languageId": "go",
+        "server": {
+          "command": "bin/gopls"
+        }
+      }
+    ]
+  },
+  "icon": "braces",
+  "uiApiVersion": 1
+}

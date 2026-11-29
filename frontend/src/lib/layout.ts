@@ -1,3 +1,5 @@
+import { remapPath } from "./filePaths";
+
 /**
  * Window/layout model for the IDE: resizable side and bottom panels, editor
  * groups (up to 2x2) and per-group tab assignment. Pure functions only, so the
@@ -18,7 +20,7 @@ export const DEFAULT_BOTTOM_HEIGHT = 230;
 export const MAX_GROUPS = 4;
 export const NARROW_BREAKPOINT = 900;
 
-export type SideView = "explorer" | "search" | "outline" | "git" | "debug" | "settings" | `plugin:${string}`;
+export type SideView = "explorer" | "search" | "outline" | "git" | "debug" | "plugins" | "settings" | `plugin:${string}`;
 export type BottomView = "terminal" | "output" | "tests";
 export type SplitDirection = "right" | "down";
 export type SidebarPosition = "left" | "bottom" | "right";
@@ -47,7 +49,7 @@ export interface LayoutState {
   activeGroupId: string;
 }
 
-const SIDE_VIEWS: SideView[] = ["explorer", "search", "outline", "git", "debug", "settings"];
+const SIDE_VIEWS: SideView[] = ["explorer", "search", "outline", "git", "debug", "plugins", "settings"];
 
 export function isSideView(value: unknown): value is SideView {
   if (typeof value !== "string") return false;
@@ -125,6 +127,24 @@ export function groupOfPath(layout: LayoutState, path: string): string | null {
 
 export function allLayoutPaths(layout: LayoutState): string[] {
   return groupIds(layout).flatMap((id) => layout.groups[id]?.paths ?? []);
+}
+
+/** Rewrites every open tab and active path after a file/folder move. */
+export function remapLayoutPaths(layout: LayoutState, from: string, to: string): LayoutState {
+  if (!from || !to || from === to) return layout;
+  let changed = false;
+  const groups: Record<string, EditorGroupState> = {};
+  for (const [id, group] of Object.entries(layout.groups)) {
+    const paths = group.paths.map((path) => {
+      const next = remapPath(path, from, to);
+      if (next !== path) changed = true;
+      return next;
+    });
+    const activePath = remapPath(group.activePath, from, to);
+    if (activePath !== group.activePath) changed = true;
+    groups[id] = { paths, activePath };
+  }
+  return changed ? { ...layout, groups } : layout;
 }
 
 /** Adds `path` to a group's tabs (default: active group) and activates it. */

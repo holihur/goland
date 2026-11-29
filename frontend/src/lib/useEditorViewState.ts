@@ -13,6 +13,9 @@ export function useEditorViewState(
     if (path === activePath) {
       setCursorLine(line);
       setCursorColumn(column);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("goland:cursor-changed", { detail: { path, line, column } }));
+      }
     }
   };
 

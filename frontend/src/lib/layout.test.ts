@@ -25,6 +25,7 @@ import {
   loadLayout,
   moveTab,
   nextGroupId,
+  remapLayoutPaths,
   sanitizeLayout,
   saveLayout,
   setGroupActivePath,
@@ -41,6 +42,18 @@ function withTabs(paths: string[], activeGroupId = "group-1"): LayoutState {
   for (const path of paths) layout = assignTab(layout, path);
   return { ...layout, activeGroupId };
 }
+
+describe("path remapping", () => {
+  it("moves open tabs and the active path after a rename", () => {
+    let layout = withTabs(["src/a.go", "src/pkg/b.go"]);
+    layout = { ...layout, groups: { ...layout.groups, "group-1": { paths: ["src/a.go", "src/pkg/b.go"], activePath: "src/pkg/b.go" } } };
+    const moved = remapLayoutPaths(layout, "src/pkg", "lib/pkg");
+    expect(moved.groups["group-1"].paths).toEqual(["src/a.go", "lib/pkg/b.go"]);
+    expect(moved.groups["group-1"].activePath).toBe("lib/pkg/b.go");
+    expect(remapLayoutPaths(layout, "", "x")).toBe(layout);
+    expect(remapLayoutPaths(layout, "src/pkg", "src/pkg")).toBe(layout);
+  });
+});
 
 describe("clamping", () => {
   it("clamps sidebar width into 180..600 and falls back for NaN", () => {
@@ -437,7 +450,7 @@ describe("persistence", () => {
 
 describe("side view validation", () => {
   it("accepts fixed and plugin views", () => {
-    for (const value of ["explorer", "search", "git", "debug", "settings", "plugin:demo.plugin:demo.plugin.panel"]) {
+    for (const value of ["explorer", "search", "git", "debug", "plugins", "settings", "plugin:demo.plugin:demo.plugin.panel"]) {
       expect(isSideView(value)).toBe(true);
     }
     for (const value of ["", "plugin:", "plugin:" + "x".repeat(200), 42, null, "unknown"]) {

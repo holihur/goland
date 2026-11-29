@@ -24,7 +24,7 @@ export interface EditorTab {
   etag?: string;
   binary: boolean;
   dirty: boolean;
-  viewer?: "code" | "image" | "pdf";
+  viewer?: "code" | "image" | "pdf" | "hex";
 }
 
 const DRAG_THRESHOLD = 6;

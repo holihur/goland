@@ -19,8 +19,7 @@ export function useLSPActions({
   workspaceId,
   userId,
   activeTab,
-  cursorLine,
-  cursorColumn,
+  getCursor,
   diagnostics,
   tabsRef,
   setTabs,
@@ -33,8 +32,7 @@ export function useLSPActions({
   workspaceId: string;
   userId: string;
   activeTab: ActionTab | null;
-  cursorLine: number;
-  cursorColumn: number;
+  getCursor: () => { line: number; column: number };
   diagnostics: Record<string, Diagnostic[]>;
   tabsRef: RefObject<ActionTab[]>;
   setTabs: Dispatch<SetStateAction<ActionTab[]>>;
@@ -102,8 +100,11 @@ export function useLSPActions({
   );
 
   const cursorPosition = useCallback(
-    () => ({ line: Math.max(0, cursorLine - 1), character: Math.max(0, cursorColumn - 1) }),
-    [cursorLine, cursorColumn],
+    () => {
+      const cursor = getCursor();
+      return { line: Math.max(0, cursor.line - 1), character: Math.max(0, cursor.column - 1) };
+    },
+    [getCursor],
   );
 
   const goToDefinition = useCallback(async () => {
@@ -173,14 +174,14 @@ export function useLSPActions({
     try {
       const edits = await lsp.rename(
         tab.path,
-        { line: Math.max(0, cursorLine - 1), character: Math.max(0, cursorColumn - 1) },
+        cursorPosition(),
         newName.trim(),
       );
       await applyWorkspaceEdits(edits);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Rename failed");
     }
-  }, [activeTab, cursorLine, cursorColumn, lspClientForPath, applyWorkspaceEdits]);
+  }, [activeTab, cursorPosition, lspClientForPath, applyWorkspaceEdits]);
 
   const requestCodeActions = useCallback(async () => {
     const tab = activeTab;
@@ -188,11 +189,10 @@ export function useLSPActions({
     const lsp = lspClientForPath(tab.path);
     if (!lsp) return [];
     try {
-      const line = Math.max(0, cursorLine - 1);
-      const character = Math.max(0, cursorColumn - 1);
+      const cursor = cursorPosition();
       const actions = await lsp.codeActions(
         tab.path,
-        { start: { line, character }, end: { line, character: character + 1 } },
+        { start: cursor, end: { line: cursor.line, character: cursor.character + 1 } },
         diagnostics[tab.path] ?? [],
       );
       return actions
@@ -206,7 +206,7 @@ export function useLSPActions({
       toast.error(err instanceof Error ? err.message : "Could not load code actions");
       return [];
     }
-  }, [activeTab, cursorLine, cursorColumn, diagnostics, lspClientForPath, applyWorkspaceEdits]);
+  }, [activeTab, cursorPosition, diagnostics, lspClientForPath, applyWorkspaceEdits]);
 
   return { goToDefinition, goToImplementation, findReferences, renameSymbol, requestCodeActions };
 }

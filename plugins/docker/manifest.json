@@ -98,5 +98,6 @@
       }
     ]
   },
-  "icon": "container"
+  "icon": "container",
+  "uiApiVersion": 1
 }

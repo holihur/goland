@@ -1,4 +1,4 @@
-import { lazy, Suspense, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useState, type RefObject } from "react";
 import { Circle, FlaskConical, Maximize2, Minimize2, PanelBottom, TerminalSquare, X } from "lucide-react";
 import type { TaskInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,20 @@ export function BottomPanel({
   onStopTask: () => void;
   onOpenFile: (path: string, line: number) => void;
 }) {
+  const [terminalReady, setTerminalReady] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setTerminalReady(false);
+      return;
+    }
+    // The terminal is open by default, but xterm is one of the largest chunks.
+    // Let the editor module start first, then warm the terminal in the background.
+    const delay = import.meta.env.MODE === "test" ? 0 : 900;
+    const timer = window.setTimeout(() => setTerminalReady(true), delay);
+    return () => window.clearTimeout(timer);
+  }, [visible]);
+
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="bottom-panel">
       <div className="flex h-8 shrink-0 items-center border-b bg-panel/70 px-2">
@@ -106,10 +120,15 @@ export function BottomPanel({
         </div>
       </div>
       <div className={cn("min-h-0 flex-1", view !== "terminal" && "hidden")}>
-        {visible && (
+        {visible && terminalReady && (
           <Suspense fallback={<div className="grid h-full place-items-center text-xs text-muted-foreground">Loading terminal…</div>}>
             <TerminalPanel workspaceId={workspaceId} visible={visible && view === "terminal"} />
           </Suspense>
+        )}
+        {visible && !terminalReady && (
+          <div className="grid h-full place-items-center text-[11px] text-muted-foreground">
+            Preparing terminal…
+          </div>
         )}
       </div>
       {view === "tests" && (

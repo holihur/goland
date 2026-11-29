@@ -6,6 +6,8 @@ import type { usePluginContributions } from "@/lib/usePluginContributions";
 import { FileExplorer } from "@/components/editor/FileExplorer";
 import { WorkspaceSettings } from "./IDEparts";
 import { PluginSidebarPanel } from "@/components/plugins/PluginSidebarPanel";
+import { PluginsPanel } from "@/components/plugins/PluginsPanel";
+import { PluginSourceControl } from "@/components/plugins/PluginSourceControl";
 import { DebugPanel, GitPanel, OutlinePanel, SearchPanel } from "./lazyViews";
 import type { EditorTab } from "./EditorGroups";
 
@@ -14,6 +16,7 @@ type PluginRuntime = ReturnType<typeof usePluginContributions>;
 export function SidebarContent({
   view,
   workspace,
+  userId,
   activePath,
   activeTab,
   treeKey,
@@ -23,7 +26,9 @@ export function SidebarContent({
   breakpoints,
   setBreakpoints,
   plugins,
+  isAdmin,
   openFile,
+  onFileRenamed,
   openLocation,
   reloadReplacedFiles,
   refreshTree,
@@ -32,6 +37,7 @@ export function SidebarContent({
 }: {
   view: SideView;
   workspace: Workspace;
+  userId: string;
   activePath: string;
   activeTab: EditorTab | null;
   treeKey: number;
@@ -41,7 +47,9 @@ export function SidebarContent({
   breakpoints: Record<string, number[]>;
   setBreakpoints: (value: Record<string, number[]>) => void;
   plugins: PluginRuntime;
+  isAdmin: boolean;
   openFile: (path: string) => Promise<void>;
+  onFileRenamed: (from: string, to: string) => void;
   openLocation: (location: SourceLocation) => Promise<void>;
   reloadReplacedFiles: (paths: string[]) => Promise<void>;
   refreshTree: () => void;
@@ -51,7 +59,14 @@ export function SidebarContent({
   return (
     <>
       {view === "explorer" && (
-        <FileExplorer workspaceId={workspace.id} refreshKey={treeKey} onOpenFile={openFile} onChanged={refreshTree} />
+        <FileExplorer
+          workspaceId={workspace.id}
+          userId={userId}
+          refreshKey={treeKey}
+          onOpenFile={openFile}
+          onChanged={refreshTree}
+          onRenamed={onFileRenamed}
+        />
       )}
       {view === "search" && (
         <Suspense fallback={<div className="p-3 text-xs text-muted-foreground">Loading search…</div>}>
@@ -77,16 +92,24 @@ export function SidebarContent({
           />
         </Suspense>
       )}
-      {view === "git" && (
-        <Suspense fallback={<div className="p-3 text-xs text-muted-foreground">Loading source control…</div>}>
-          <GitPanel
-            workspaceId={workspace.id}
-            refreshKey={gitKey}
+      {view === "git" &&
+        (plugins.sourceControl ? (
+          <PluginSourceControl
+            entry={plugins.sourceControl}
+            workspace={workspace}
             onOpenFile={openFile}
             onWorkspaceChanged={refreshGit}
           />
-        </Suspense>
-      )}
+        ) : (
+          <Suspense fallback={<div className="p-3 text-xs text-muted-foreground">Loading source control…</div>}>
+            <GitPanel
+              workspaceId={workspace.id}
+              refreshKey={gitKey}
+              onOpenFile={openFile}
+              onWorkspaceChanged={refreshGit}
+            />
+          </Suspense>
+        ))}
       {view === "debug" && (
         <Suspense fallback={<div className="p-3 text-xs text-muted-foreground">Loading debugger…</div>}>
           <DebugPanel
@@ -101,11 +124,13 @@ export function SidebarContent({
                 pluginName: plugin.name,
                 kind: dbg.kind,
                 label: dbg.label,
+                launch: dbg.launch,
               })),
             )}
           />
         </Suspense>
       )}
+      {view === "plugins" && <PluginsPanel workspaceId={workspace.id} isAdmin={isAdmin} />}
       {view === "settings" && <WorkspaceSettings workspace={workspace} />}
       <PluginSidebarPanel
         view={view}

@@ -25,15 +25,18 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CommandDescriptor } from "@/lib/commands";
 import type { MenuDefinition } from "@/lib/menus";
+import type { PluginRunEntry } from "@/lib/usePluginContributions";
 import { MenuBar } from "./MenuBar";
 
 export function IdeHeader({
   workspace,
   user,
   tasks,
+  pluginRuns,
   onExit,
   onOpenPalette,
   onRunTask,
+  onRunPlugin,
   onOpenTerminal,
   onShowDebug,
   onShowSettings,
@@ -49,9 +52,11 @@ export function IdeHeader({
   workspace: Workspace;
   user: User;
   tasks: TaskInfo[];
+  pluginRuns: PluginRunEntry[];
   onExit: () => void;
   onOpenPalette: () => void;
   onRunTask: (task: TaskInfo) => void;
+  onRunPlugin: (entry: PluginRunEntry) => void;
   onOpenTerminal: () => void;
   onShowDebug: () => void;
   onShowSettings: () => void;
@@ -106,9 +111,9 @@ export function IdeHeader({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuLabel>Run &amp; test</DropdownMenuLabel>
-            {tasks.length === 0 && (
+            {tasks.length === 0 && pluginRuns.length === 0 && (
               <DropdownMenuItem disabled>
-                <Play className="h-4 w-4" /> No Go or pnpm tasks found
+                <Play className="h-4 w-4" /> No run targets found
               </DropdownMenuItem>
             )}
             {tasks.map((task) => (
@@ -119,6 +124,16 @@ export function IdeHeader({
                   <TerminalSquare className="h-4 w-4 text-amber-300" />
                 )}
                 <span className="truncate font-code text-[11px]">{task.label}</span>
+              </DropdownMenuItem>
+            ))}
+            {pluginRuns.length > 0 && <DropdownMenuLabel>Plugin run targets</DropdownMenuLabel>}
+            {pluginRuns.map((entry) => (
+              <DropdownMenuItem key={`${entry.plugin.id}:${entry.run.id}`} onSelect={() => onRunPlugin(entry)}>
+                <Play className="h-4 w-4 text-violet-400" />
+                <span className="min-w-0">
+                  <span className="block truncate text-[11px]">{entry.run.label}</span>
+                  <span className="block truncate text-[9px] text-muted-foreground">{entry.plugin.name}{entry.run.group ? ` · ${entry.run.group}` : ""}</span>
+                </span>
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />

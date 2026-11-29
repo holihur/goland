@@ -2,16 +2,30 @@ package plugins
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 )
 
 // HostManager owns at most one host process per workspace/plugin pair.
+const (
+	MaxHostsPerWorkspace = 16
+	MaxHostsTotal        = 128
+)
+
+type hostFailure struct {
+	message  string
+	until    time.Time
+	attempts int
+}
+
 type HostManager struct {
-	mu    sync.Mutex
-	hosts map[string]*Host
-	log   *slog.Logger
+	mu       sync.Mutex
+	hosts    map[string]*Host
+	failures map[string]hostFailure
+	log      *slog.Logger
 }
 
 // NewHostManager creates an empty manager.
@@ -19,7 +33,7 @@ func NewHostManager(log *slog.Logger) *HostManager {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &HostManager{hosts: make(map[string]*Host), log: log}
+	return &HostManager{hosts: make(map[string]*Host), failures: make(map[string]hostFailure), log: log}
 }
 
 func hostKey(workspaceID, pluginID string) string {
@@ -39,6 +53,18 @@ func (m *HostManager) Ensure(ctx context.Context, spec HostSpec) (*Host, error) 
 	if existing != nil {
 		delete(m.hosts, key)
 	}
+	if failure, ok := m.failures[key]; ok && time.Now().Before(failure.until) {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("plugin restart backoff: %s", failure.message)
+	}
+	if existing == nil && m.countWorkspaceLocked(spec.WorkspaceID) >= MaxHostsPerWorkspace {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("too many plugin hosts for this workspace (max %d)", MaxHostsPerWorkspace)
+	}
+	if existing == nil && len(m.hosts) >= MaxHostsTotal {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("too many plugin hosts (max %d)", MaxHostsTotal)
+	}
 	m.mu.Unlock()
 
 	if existing != nil {
@@ -46,9 +72,11 @@ func (m *HostManager) Ensure(ctx context.Context, spec HostSpec) (*Host, error) 
 	}
 	host, err := StartHost(ctx, spec)
 	if err != nil {
+		m.recordFailure(key, err)
 		return nil, err
 	}
 	m.mu.Lock()
+	delete(m.failures, key)
 	if current := m.hosts[key]; current != nil && current.Healthy() {
 		// Another request won the race; keep the existing host.
 		m.mu.Unlock()
@@ -59,6 +87,42 @@ func (m *HostManager) Ensure(ctx context.Context, spec HostSpec) (*Host, error) 
 	m.mu.Unlock()
 	m.log.Info("plugin host started", "workspace", spec.WorkspaceID, "plugin", spec.PluginID)
 	return host, nil
+}
+
+func (m *HostManager) countWorkspaceLocked(workspaceID string) int {
+	prefix := workspaceID + "\x00"
+	count := 0
+	for key := range m.hosts {
+		if strings.HasPrefix(key, prefix) {
+			count++
+		}
+	}
+	return count
+}
+
+func (m *HostManager) recordFailure(key string, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	attempts := m.failures[key].attempts + 1
+	delay := time.Second
+	for i := 1; i < attempts && delay < 30*time.Second; i++ {
+		delay *= 2
+	}
+	if delay > 30*time.Second {
+		delay = 30 * time.Second
+	}
+	m.failures[key] = hostFailure{message: err.Error(), until: time.Now().Add(delay), attempts: attempts}
+	m.log.Warn("plugin host failed", "key", key, "error", err, "retry_in", delay.String())
+}
+
+// Failure returns the last start failure for a workspace/plugin pair.
+func (m *HostManager) Failure(workspaceID, pluginID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if failure, ok := m.failures[hostKey(workspaceID, pluginID)]; ok {
+		return failure.message
+	}
+	return ""
 }
 
 // Get returns a running host if one exists.
@@ -78,6 +142,7 @@ func (m *HostManager) Stop(workspaceID, pluginID string) {
 	m.mu.Lock()
 	host := m.hosts[key]
 	delete(m.hosts, key)
+	delete(m.failures, key)
 	m.mu.Unlock()
 	if host != nil {
 		host.Stop()
@@ -93,6 +158,12 @@ func (m *HostManager) StopWorkspace(workspaceID string) {
 		if strings.HasPrefix(key, workspaceID+"\x00") {
 			hosts = append(hosts, host)
 			delete(m.hosts, key)
+			delete(m.failures, key)
+		}
+	}
+	for key := range m.failures {
+		if strings.HasPrefix(key, workspaceID+"\x00") {
+			delete(m.failures, key)
 		}
 	}
 	m.mu.Unlock()
@@ -115,6 +186,12 @@ func (m *HostManager) StopPlugin(pluginID string) {
 	for _, key := range keys {
 		hosts = append(hosts, m.hosts[key])
 		delete(m.hosts, key)
+		delete(m.failures, key)
+	}
+	for key := range m.failures {
+		if strings.HasSuffix(key, suffix) {
+			delete(m.failures, key)
+		}
 	}
 	m.mu.Unlock()
 	for _, host := range hosts {
@@ -130,6 +207,7 @@ func (m *HostManager) StopAll() {
 		hosts = append(hosts, host)
 		delete(m.hosts, key)
 	}
+	m.failures = make(map[string]hostFailure)
 	m.mu.Unlock()
 	for _, host := range hosts {
 		host.Stop()

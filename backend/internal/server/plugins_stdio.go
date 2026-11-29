@@ -120,7 +120,12 @@ func (s *Server) proxyPluginWorker(w http.ResponseWriter, r *http.Request, ws *s
 	defer cancel()
 	cmd := exec.CommandContext(ctx, executable, server.Args...)
 	cmd.Dir = root
-	cmd.Env = identity.Env(root)
+	cmd.Env = append(identity.Env(root),
+		"GOLAND_GOPLS="+s.cfg.GoPLS,
+		"GOLAND_TSSERVER="+s.cfg.TSServer,
+		"GOLAND_DLV="+s.cfg.DLV,
+		"GOLAND_NODE="+s.cfg.Node,
+	)
 	identity.Apply(cmd)
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}

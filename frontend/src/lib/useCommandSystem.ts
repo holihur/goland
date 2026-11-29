@@ -13,12 +13,14 @@ import {
   buildMenus,
   loadMenuPreferences,
   moveMenuItem,
+  normalizeMenuPreferences,
   saveMenuPreferences,
   toggleMenuItem,
   type MenuPreferences,
   type PluginMenuContribution,
 } from "./menus";
 import { useKeybindings } from "./useKeybindings";
+import { loadUserPreferences, updateUserPreference } from "./preferences";
 
 export function useCommandSystem({
   userId,
@@ -57,9 +59,24 @@ export function useCommandSystem({
   disabledRef.current = disabled;
 
   const [menuPreferences, setMenuPreferences] = useState<MenuPreferences>(() => loadMenuPreferences(userId));
+  const [menuHydrated, setMenuHydrated] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setMenuPreferences(loadMenuPreferences(userId));
+    setMenuHydrated(false);
+    void loadUserPreferences(userId).then((data) => {
+      if (!alive) return;
+      setMenuPreferences(normalizeMenuPreferences(data.menus));
+      setMenuHydrated(true);
+    });
+    return () => { alive = false; };
+  }, [userId]);
   useEffect(() => {
     saveMenuPreferences(userId, menuPreferences);
   }, [menuPreferences, userId]);
+  useEffect(() => {
+    if (menuHydrated) updateUserPreference(userId, "menus", menuPreferences);
+  }, [menuHydrated, menuPreferences, userId]);
 
   const fullMenus = useMemo(() => buildMenus(commands, pluginMenus), [commands, pluginMenus]);
   const menus = useMemo(() => applyMenuPreferences(fullMenus, menuPreferences), [fullMenus, menuPreferences]);

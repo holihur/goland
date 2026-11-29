@@ -174,6 +174,9 @@ function TerminalInstance({
         if (socket?.readyState === WebSocket.OPEN && term) {
           socket.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
         }
+        // Opening the dock leaves focus on the toolbar button. Move it into the
+        // terminal so the next keystroke (including Space) reaches the PTY.
+        term?.focus();
       } catch {
         // ignore
       }

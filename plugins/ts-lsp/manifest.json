@@ -1,0 +1,23 @@
+{
+  "apiVersion": 1,
+  "id": "ts-lsp",
+  "name": "TypeScript LSP",
+  "version": "1.0.0",
+  "description": "TypeScript and JavaScript language support provided as a plugin through typescript-language-server.",
+  "executable": "",
+  "contributes": {
+    "languages": [
+      {
+        "id": "ts-lsp.typescript",
+        "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs"],
+        "languageId": "typescript",
+        "server": {
+          "command": "bin/typescript-language-server",
+          "args": ["--stdio"]
+        }
+      }
+    ]
+  },
+  "icon": "braces",
+  "uiApiVersion": 1
+}

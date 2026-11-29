@@ -22,6 +22,7 @@ const (
 	DefaultHookTimeout    = 10 * time.Second
 	DefaultInitTimeout    = 15 * time.Second
 	DefaultOutputLimit    = 1 << 20
+	MaxConcurrentCommands = 4
 	maxStderrBytes        = 8 << 10
 	maxProtocolLine       = 4 << 20
 )
@@ -92,6 +93,8 @@ type Host struct {
 	state   string
 	lastErr string
 	stderr  string
+
+	commandSem chan struct{}
 }
 
 // StartHost launches the plugin, performs initialize/health, and returns it.
@@ -141,10 +144,11 @@ func StartHost(ctx context.Context, spec HostSpec) (*Host, error) {
 	}
 	h := &Host{
 		spec: spec, cmd: cmd, stdin: stdin,
-		pending: make(map[int64]*pendingCall),
-		outputs: make(map[string]*strings.Builder),
-		done:    make(chan struct{}),
-		state:   "starting",
+		pending:    make(map[int64]*pendingCall),
+		outputs:    make(map[string]*strings.Builder),
+		done:       make(chan struct{}),
+		state:      "starting",
+		commandSem: make(chan struct{}, MaxConcurrentCommands),
 	}
 	go h.readStdout(stdout)
 	go h.readStderr(stderr)
@@ -384,6 +388,12 @@ func requestIDFor(method string, id int64) string {
 
 // ExecuteCommand runs a plugin command and returns its aggregated output.
 func (h *Host) ExecuteCommand(ctx context.Context, req CommandRequest) (CommandResult, error) {
+	select {
+	case h.commandSem <- struct{}{}:
+		defer func() { <-h.commandSem }()
+	case <-ctx.Done():
+		return CommandResult{}, ctx.Err()
+	}
 	if req.RequestID == "" {
 		req.RequestID = fmt.Sprintf("cmd-%d", h.nextID.Load()+1)
 	}

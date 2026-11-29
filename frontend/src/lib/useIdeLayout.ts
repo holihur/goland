@@ -10,6 +10,7 @@ import {
   loadLayout,
   moveTab,
   nextGroupId,
+  remapLayoutPaths as remapLayout,
   saveLayout,
   setGroupActivePath,
   splitGroup,
@@ -190,6 +191,10 @@ export function useIdeLayout(userId: string, workspaceId: string) {
     setLayout((current) => closeGroup(current, groupId));
   }, []);
 
+  const remapLayoutPaths = useCallback((from: string, to: string) => {
+    setLayout((current) => remapLayout(current, from, to));
+  }, []);
+
   const reset = useCallback((paths: string[], activePath?: string) => {
     setLayout(() => {
       let next = defaultLayout();
@@ -246,6 +251,7 @@ export function useIdeLayout(userId: string, workspaceId: string) {
       moveTabToGroup,
       split,
       closeEditorGroup,
+      remapLayoutPaths,
       reset,
     }),
     [
@@ -269,6 +275,7 @@ export function useIdeLayout(userId: string, workspaceId: string) {
       moveTabToGroup,
       split,
       closeEditorGroup,
+      remapLayoutPaths,
       reset,
     ],
   );

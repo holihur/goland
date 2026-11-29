@@ -24,12 +24,14 @@ describe("file associations", () => {
     expect(defaultViewerForPath("a.png")).toBe("image");
     expect(defaultViewerForPath("a.SVG")).toBe("image");
     expect(defaultViewerForPath("a.pdf")).toBe("pdf");
+    expect(defaultViewerForPath("a.bin")).toBe("hex");
     expect(defaultViewerForPath("a.go")).toBe("code");
   });
 
   it("applies overrides for extensions and filenames", () => {
     expect(viewerForPath("a.pdf", { ".pdf": "code" })).toBe("code");
     expect(viewerForPath("Dockerfile", { dockerfile: "pdf" })).toBe("pdf");
+    expect(viewerForPath("data.xyz", { ".xyz": "hex" })).toBe("hex");
   });
 
   it("persists overrides per user", () => {

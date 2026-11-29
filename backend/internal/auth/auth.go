@@ -47,6 +47,10 @@ type Manager struct {
 	cache      map[primitive.ObjectID]cachedUser
 	cacheTTL   time.Duration
 	cacheLimit int
+
+	touchMu      sync.Mutex
+	touchPending map[primitive.ObjectID]struct{}
+	touchTimer   *time.Timer
 }
 
 type argonParams struct {
@@ -62,6 +66,7 @@ func NewManager(st *store.Store, ttl time.Duration, secure bool) *Manager {
 		Store: st, TTL: ttl, Secure: secure, Now: time.Now,
 		Argon: argonParams{time: 2, memory: 32 * 1024, threads: 2, keyLen: 32, saltLen: 16},
 		cache: map[primitive.ObjectID]cachedUser{}, cacheTTL: 5 * time.Second, cacheLimit: 4096,
+		touchPending: map[primitive.ObjectID]struct{}{},
 	}
 }
 
@@ -179,7 +184,7 @@ func (m *Manager) Authenticate(next http.Handler) http.Handler {
 				http.Error(w, `{"error":{"code":"unauthorized","message":"user not found"}}`, http.StatusUnauthorized)
 				return
 			}
-			go m.Store.TouchAPIToken(context.Background(), token.ID)
+			m.queueTokenTouch(token.ID)
 			ctx := context.WithValue(r.Context(), ctxKey{}, user)
 			ctx = context.WithValue(ctx, tokenKey{}, token)
 			next.ServeHTTP(w, r.WithContext(ctx))
@@ -260,6 +265,33 @@ func (m *Manager) CSRF(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// queueTokenTouch coalesces last-used writes so a busy PAT does not spawn one
+// Mongo write per request.
+func (m *Manager) queueTokenTouch(tokenID primitive.ObjectID) {
+	m.touchMu.Lock()
+	if m.touchPending == nil {
+		m.touchPending = map[primitive.ObjectID]struct{}{}
+	}
+	m.touchPending[tokenID] = struct{}{}
+	if m.touchTimer == nil {
+		m.touchTimer = time.AfterFunc(5*time.Second, m.flushTokenTouches)
+	}
+	m.touchMu.Unlock()
+}
+
+func (m *Manager) flushTokenTouches() {
+	m.touchMu.Lock()
+	pending := m.touchPending
+	m.touchPending = map[primitive.ObjectID]struct{}{}
+	m.touchTimer = nil
+	m.touchMu.Unlock()
+	for id := range pending {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		m.Store.TouchAPIToken(ctx, id)
+		cancel()
+	}
 }
 
 func (m *Manager) Logout(ctx context.Context, r *http.Request) {
